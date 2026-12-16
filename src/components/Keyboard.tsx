@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode, type SVGProps } from 'react'
 import { glow, type RGB } from '../lib/color'
 import { ACCENT, type Board, type Key } from '../lib/layout'
+import { useKeyboardStyle } from '../lib/keyboardStyle'
 import { useLayout } from '../lib/useLayout'
 import { KeyIcon } from './icons'
 
@@ -58,6 +59,10 @@ export function Keyboard({ frame, side, focus, rings, badges, sideFocus, paintin
   const W = WIDTH * U + PAD_X * 2
   const H = HEIGHT * U + PAD_Y * 2
   const phase = (k: Key) => keyPhase(k, board)
+  // White caps: accents are solid caps, legends stay printed grey, and LED light shows as a glow
+  // around the cap and a light tint on it (index.css [data-caps='white']).
+  const caps = useKeyboardStyle()
+  const white = caps === 'white'
 
   const sideGlow = side && side.mode !== 4 ? glow(side.color.map((v) => (v * side.brightness) / 100)) : null
   const breathe = side?.mode === 3
@@ -88,6 +93,7 @@ export function Keyboard({ frame, side, focus, rings, badges, sideFocus, paintin
 
   return (
     <div
+      data-caps={caps}
       className={`kb${painting ? ' painting' : ''}${sideFocus ? ' side-focus' : ''}${anim ? ` anim anim-${anim.look}${anim.reverse ? ' reverse' : ''}` : ''}`}
       style={anim ? ({ '--anim': `${anim.seconds}s` } as React.CSSProperties) : undefined}
       onPointerLeave={() => setHover(null)}
@@ -165,10 +171,10 @@ export function Keyboard({ frame, side, focus, rings, badges, sideFocus, paintin
           const lit = g.strength > 0.04
           // Words get the small caps size; so do two-glyph kanji like 変換, which are as wide as a word.
           const words = (k.label.length > 2 && !/^F\d+$/.test(k.label)) || (!!legend && k.label.length > 1) || /[^\x00-\x7f]{2}/.test(k.label)
-          const inkColor = lit ? g.color : 'var(--kb-legend)'
+          const inkColor = lit && !white ? g.color : 'var(--kb-legend)'
           const iconOnly = !!k.icon && !k.label
           const accent = board.family === 'air75' ? ACCENT[k.id] : undefined
-          const ink = lit ? { fill: g.color, opacity: 0.6 + g.strength * 0.4 } : undefined
+          const ink = lit && !white ? { fill: g.color, opacity: 0.6 + g.strength * 0.4 } : undefined
           const twoLine = !!k.sub && !badge
           return (
             <g
@@ -182,16 +188,16 @@ export function Keyboard({ frame, side, focus, rings, badges, sideFocus, paintin
               }}
             >
               <Outline {...shape} r={8} className="cap" fill="url(#kb-cap)" />
-              {accent && <Outline {...shape} r={8} style={{ fill: accent, opacity: lit ? 0.16 : 0.28 }} />}
-              <Outline {...shape} r={8} className="tint" style={{ fill: g.color, opacity: lit ? 0.04 + g.strength * 0.08 : 0 }} />
-              <Outline {...inset} r={6} className="face" />
+              {accent && <Outline {...shape} r={8} className="accent" style={{ fill: accent, opacity: white ? 1 : lit ? 0.16 : 0.28 }} />}
+              <Outline {...shape} r={8} className="tint" style={{ fill: g.color, opacity: lit ? (white ? (accent ? 0.03 : 0.08) + g.strength * (accent ? 0.04 : 0.12) : 0.04 + g.strength * 0.08) : 0 }} />
+              <Outline {...inset} r={6} className={`face${accent ? ' on-accent' : ''}`} />
               {twoLine && (
                 <text x={cx} y={y + 21} className="legend sub" style={ink}>
                   {k.sub}
                 </text>
               )}
               {k.icon && (
-                <g style={lit ? { opacity: 0.6 + g.strength * 0.4 } : undefined}>
+                <g style={lit && !white ? { opacity: 0.6 + g.strength * 0.4 } : undefined}>
                   <KeyIcon name={k.icon} x={iconOnly ? cx - 9 : cx - 6.5} y={iconOnly ? y + h / 2 - 11 : y + 9} size={iconOnly ? 18 : 13} color={inkColor} />
                 </g>
               )}

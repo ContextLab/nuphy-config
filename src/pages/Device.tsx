@@ -12,6 +12,7 @@ type Func = { stabilization: number; disable_win: boolean; disable_alt_f4: boole
 import { useThrottle } from '../lib/useDaemon'
 import { BOARDS, isLayout, variants, type LayoutId } from '../lib/layout'
 import { useLayout } from '../lib/useLayout'
+import { KEYBOARD_STYLES, setKeyboardStyle, useKeyboardStyle } from '../lib/keyboardStyle'
 
 export function DevicePage({ ctx }: { ctx: Ctx }) {
   const { state, send } = ctx
@@ -31,6 +32,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
   const d = state.device
   const sleep = d.sleep
   const board = useLayout()
+  const caps = useKeyboardStyle()
   const detected = isLayout(d.board) ? d.board : null
   const plugged = detected ? BOARDS[detected] : board
   const experimental = state.connected && plugged.status === 'experimental'
@@ -138,6 +140,10 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
         </p>
       </Row>
       )}
+
+      <Row icon="keyboard" title="Keyboard colour" aside={<Segmented value={caps} options={KEYBOARD_STYLES} onChange={setKeyboardStyle} />}>
+        <p className="row-help">Match the drawing to your keyboard.</p>
+      </Row>
 
       <Row icon="moon" title="Sleep" aside={sleep && !experimental && <Toggle on={sleep.enabled} onChange={(enabled) => setSleep({ enabled })} label="Auto-sleep" />}>
         {!sleep ? (

@@ -367,6 +367,53 @@ p {
   width: 100%;
 }
 
+/*
+ * White caps, like the stock white Air75 V3: light silver case, off-white caps with grey legends,
+ * mint Esc, yellow key by the knob. LED light shows as a coloured glow around the caps.
+ */
+.kb[data-caps='white'] {
+  --kb-case-top: #eceded;
+  --kb-case-bottom: #d6d7d9;
+  --kb-case-edge: rgba(0, 0, 0, 0.1);
+  --kb-cap: #e4e4e1;
+  --kb-cap-top: #f6f6f4;
+  --kb-face: rgba(255, 255, 255, 0.55);
+  --kb-legend: #55555a;
+  --kb-rail-off: #c3c4c7;
+  --kb-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 1px rgba(0, 0, 0, 0.06), 0 24px 60px -18px rgba(0, 0, 0, 0.35);
+}
+
+.kb[data-caps='white'] .cap {
+  stroke: rgba(0, 0, 0, 0.13);
+}
+
+.kb[data-caps='white'] .face {
+  stroke: rgba(255, 255, 255, 0.7);
+}
+
+.kb[data-caps='white'] .face.on-accent {
+  fill: rgba(255, 255, 255, 0.22);
+  stroke: rgba(255, 255, 255, 0.3);
+}
+
+.kb[data-caps='white'] .key.hover .face {
+  fill: rgba(0, 0, 0, 0.035);
+}
+
+.kb[data-caps='white'] .kb-well {
+  fill: rgba(0, 0, 0, 0.07);
+}
+
+.kb[data-caps='white'] .badge-text {
+  fill: rgba(0, 0, 0, 0.5);
+}
+
+/* Dimmed white caps go flat and greyish rather than dark (opaque, so the glow behind stays hidden). */
+.kb[data-caps='white'] .key.dim,
+.kb[data-caps='white'].side-focus .key {
+  filter: saturate(0.3) contrast(0.55) brightness(1.15);
+}
+
 .kb-svg {
   display: block;
   width: 100%;
