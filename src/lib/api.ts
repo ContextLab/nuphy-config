@@ -59,6 +59,10 @@ export type DaemonState = {
   device: Device
   /** Why it isn't connected: "dongle", "unplugged", "unsupported: <name>", or a message. */
   error: string | null
+  /** The cable connection was lost twice in two minutes: likely a port that can't power the keyboard. */
+  unstable?: boolean
+  /** Upstream Keylight is running too, so both apps would write to the keyboard. */
+  keylight_running?: boolean
   /** The board id everything is drawn and mapped for: the override, else the board plugged in, else the last one seen. */
   layout?: string
   /** Set on the Device page when detection is wrong; null = follow the keyboard. */

@@ -196,6 +196,10 @@ function Connection({ state, offline }: { state: DaemonState | null; offline: bo
         ? [state.read_only ? 'warn' : 'ok', `${state.device.board_name ?? 'Keyboard'} · ${state.read_only ? 'read-only' : 'cable'}`]
         : pendingBoard(state)
           ? ['warn', pendingBoard(state)!.why === 'waiting' ? 'Not connected yet' : 'Disconnected']
+          : state.unstable
+          ? ['warn', 'Connection keeps dropping']
+          : state.error === 'bluetooth'
+          ? ['warn', 'Switch to wired']
           : state.error === 'dongle'
           ? ['warn', 'Plug in the cable']
           : ['warn', 'Not plugged in']

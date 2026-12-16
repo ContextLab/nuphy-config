@@ -197,6 +197,8 @@ pub struct Engine {
     side_last: Option<Instant>,
     main_sent: Option<Main>,
     last_error: Option<String>,
+    /// When the cable connection was last lost (the latest 10), for `unstable`.
+    drops: Vec<Instant>,
     device: Map<String, Value>,
     pub hyper: bool,
     base: Map<String, Value>,
@@ -256,6 +258,7 @@ impl Engine {
             side_last: None,
             main_sent: None,
             last_error: None,
+            drops: Vec::new(),
             device: Map::new(),
             hyper: false,
             base: json!({ "name": "solid", "color": [255, 170, 110], "level": 100 }).as_object().unwrap().clone(),
@@ -681,6 +684,10 @@ impl Engine {
         self.main_sent = None;
         self.save = Save::new();
         self.last_error = Some(e.to_string());
+        self.drops.push(Instant::now());
+        if self.drops.len() > 10 {
+            self.drops.remove(0);
+        }
     }
 
     fn read_sleep(&mut self) {
@@ -1244,6 +1251,10 @@ impl Engine {
             "check_problem": self.connected().zip(self.checks.as_ref()).and_then(|(b, c)| c.problem(b)),
             "experimental": self.connected().is_some_and(|b| self.experimental.contains(&b.id)),
             "error": if self.kb.is_some() { None } else { self.last_error.clone() },
+            // Lost the cable connection twice in two minutes: likely a port that can't power the board.
+            "unstable": unstable(&self.drops, Instant::now()),
+            // Upstream Keylight answers on its own socket: both apps would write to the board.
+            "keylight_running": keylight_running(&crate::home().join("Library/Application Support/Keylight/keylight.sock")),
             "os_mode": self.mode,
             "hyper": self.hyper,
             "hyper_keys": self.hyper_keys,
@@ -1310,6 +1321,16 @@ impl Table {
 
 /// Matrix positions of the knob: pressed (row 3, col 12), turned left, turned right.
 const KNOB_INDICES: [usize; 3] = [60, 96, 97];
+
+/// True when the cable connection was lost twice or more in the last 120 seconds.
+pub(crate) fn unstable(drops: &[Instant], now: Instant) -> bool {
+    drops.iter().filter(|t| now.saturating_duration_since(**t) < Duration::from_secs(120)).count() >= 2
+}
+
+/// True when something answers on `sock` (upstream Keylight's socket, when called from `state`).
+pub(crate) fn keylight_running(sock: &std::path::Path) -> bool {
+    std::os::unix::net::UnixStream::connect(sock).is_ok()
+}
 
 /// Key words no key may hold: Boot (waits for a firmware flash), Reset (may wipe the board) and the
 /// factory Debug function (see src/lib/keycodes.ts). Refused here so no UI or socket client can send them.
@@ -1959,5 +1980,34 @@ mod tests {
             assert!(macro_bytes(&json!({ "bytes": v })).is_err(), "{bad} was accepted");
         }
         assert!(macro_bytes(&json!({ "bytes": vec![0; hid::MACRO_BYTES - 1] })).is_err());
+    }
+
+    #[test]
+    fn two_drops_within_two_minutes_is_unstable() {
+        let now = Instant::now();
+        assert!(!unstable(&[], now));
+        assert!(!unstable(&[now - Duration::from_secs(5)], now));
+        assert!(unstable(&[now - Duration::from_secs(35), now - Duration::from_secs(5)], now));
+        assert!(!unstable(&[now - Duration::from_secs(230), now - Duration::from_secs(200)], now));
+    }
+
+    #[test]
+    fn keylight_running_means_its_socket_answers() {
+        let dir = std::env::temp_dir().join(format!("nc-kl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("keylight.sock");
+        assert!(!keylight_running(&sock));
+        let _listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        assert!(keylight_running(&sock));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn state_reports_unstable_and_keylight_running() {
+        let e = engine();
+        let s = e.state();
+        assert_eq!(s["unstable"], json!(false));
+        assert!(s["keylight_running"].is_boolean());
     }
 }

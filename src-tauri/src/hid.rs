@@ -64,6 +64,8 @@ pub enum Error {
     NotLinked,
     /// Only the 2.4G dongle is plugged in; settings need the USB cable.
     DongleOnly,
+    /// The keyboard is only connected over Bluetooth; settings need the USB cable.
+    BluetoothOnly,
     /// A NuPhy keyboard that doesn't speak this protocol (the QMK boards). Never opened.
     Unsupported(&'static str),
     /// An experimental board the user hasn't let nuphy-config connect to: seen in the device list only,
@@ -78,6 +80,7 @@ impl std::fmt::Display for Error {
             Error::Unplugged => write!(f, "unplugged"),
             Error::NotLinked => write!(f, "refused"),
             Error::DongleOnly => write!(f, "dongle"),
+            Error::BluetoothOnly => write!(f, "bluetooth"),
             Error::Unsupported(name) => write!(f, "unsupported: {name}"),
             Error::Waiting(pid) => write!(f, "waiting: {pid:#06x}"),
             Error::Other(e) => write!(f, "{e}"),
@@ -89,6 +92,30 @@ impl From<hidapi::HidError> for Error {
     fn from(e: hidapi::HidError) -> Self {
         Error::Other(e.to_string())
     }
+}
+
+/// One HID device as the device list shows it, for `diagnose`.
+pub struct Seen {
+    pub vid: u16,
+    pub pid: u16,
+    pub product: String,
+    pub bluetooth: bool,
+}
+
+/// Why no board could be opened over the cable, in order: the 2.4G dongle is plugged in, a known
+/// board is connected over Bluetooth, a QMK NuPhy board (never opened), or nothing at all.
+/// Only consulted after `open` found no board on USB, so a board on both USB and Bluetooth connects.
+pub fn diagnose(seen: &[Seen]) -> Error {
+    if seen.iter().any(|d| d.vid == VID && d.pid == DONGLE_PID) {
+        return Error::DongleOnly;
+    }
+    if seen.iter().any(|d| d.bluetooth && boards::all().iter().any(|b| d.product.starts_with(&b.model))) {
+        return Error::BluetoothOnly;
+    }
+    if let Some((_, name)) = boards::QMK_BOARDS.iter().find(|(pid, _)| seen.iter().any(|d| d.vid == VID && d.pid == *pid)) {
+        return Error::Unsupported(name);
+    }
+    Error::Unplugged
 }
 
 pub struct Keyboard {
@@ -126,14 +153,17 @@ impl Keyboard {
         if let Some(board) = waiting {
             return Err(Error::Waiting(board.pid));
         }
-        if api.device_list().any(|d| d.vendor_id() == VID && d.product_id() == DONGLE_PID) {
-            return Err(Error::DongleOnly);
-        }
-        // Seen in the device list only: nothing is opened or sent.
-        if let Some((_, name)) = boards::QMK_BOARDS.iter().find(|(pid, _)| api.device_list().any(|d| d.vendor_id() == VID && d.product_id() == *pid)) {
-            return Err(Error::Unsupported(name));
-        }
-        Err(Error::Unplugged)
+        // No board on the cable. Say why, from the device list only: nothing is opened or sent.
+        let seen: Vec<Seen> = api
+            .device_list()
+            .map(|d| Seen {
+                vid: d.vendor_id(),
+                pid: d.product_id(),
+                product: d.product_string().unwrap_or_default().to_string(),
+                bluetooth: matches!(d.bus_type(), hidapi::BusType::Bluetooth),
+            })
+            .collect();
+        Err(diagnose(&seen))
     }
 
     fn send(&self, pkt: &[u8; 64], cmd: u8) -> Result<[u8; 64], Error> {
@@ -248,5 +278,46 @@ mod tests {
         for cmd in ALLOWED {
             assert!(writes.contains(&cmd) || reads.contains(&cmd), "{cmd:#04x}");
         }
+    }
+}
+
+#[cfg(test)]
+mod diagnose_tests {
+    use super::*;
+
+    fn seen(vid: u16, pid: u16, product: &str, bluetooth: bool) -> Seen {
+        Seen { vid, pid, product: product.into(), bluetooth }
+    }
+
+    #[test]
+    fn nothing_seen_is_unplugged() {
+        assert!(matches!(diagnose(&[]), Error::Unplugged));
+    }
+
+    #[test]
+    fn an_air75_on_bluetooth_is_reported_as_bluetooth() {
+        // As macOS lists it over Bluetooth on this Mac: vendor 0x07D7, no product id, a "-1" suffix.
+        assert!(matches!(diagnose(&[seen(0x07D7, 0, "Air75 V3-1", true)]), Error::BluetoothOnly));
+    }
+
+    #[test]
+    fn the_dongle_wins_over_bluetooth() {
+        let both = [seen(0x07D7, 0, "Air75 V3-1", true), seen(VID, DONGLE_PID, "2.4G Wireless Receiver", false)];
+        assert!(matches!(diagnose(&both), Error::DongleOnly));
+    }
+
+    #[test]
+    fn other_bluetooth_devices_dont_count() {
+        assert!(matches!(diagnose(&[seen(0x046D, 0xB042, "MX Master 4 M", true)]), Error::Unplugged));
+    }
+
+    #[test]
+    fn an_air75_name_over_usb_is_not_bluetooth() {
+        assert!(matches!(diagnose(&[seen(0x07D7, 0, "Air75 V3-1", false)]), Error::Unplugged));
+    }
+
+    #[test]
+    fn bluetooth_displays_as_its_ui_code() {
+        assert_eq!(Error::BluetoothOnly.to_string(), "bluetooth");
     }
 }

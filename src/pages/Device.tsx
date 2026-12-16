@@ -54,14 +54,21 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
       ? `nuphy-config found a ${plugged.title}. Support for it is experimental, so nuphy-config hasn’t talked to it yet. Click Connect to let it read the board; it changes nothing until you turn on experimental lighting. ${together}`
       : pending
         ? `Disconnected from the ${plugged.title} after an error, so nuphy-config won’t reconnect by itself. Connect again when you’re ready. ${together}`
+        : state.error === 'bluetooth'
+      ? 'Your keyboard is connected over Bluetooth. Settings need the USB cable: plug it in and flip the switch on the keyboard to wired. nuphy-config connects by itself.'
         : state.error === 'dongle'
       ? 'Typing through the 2.4G dongle. NuPhy’s dongle only carries keystrokes, so settings need the USB cable. Plug it in and nuphy-config connects by itself.'
       : unsupported
         ? `nuphy-config found a ${unsupported}. That board runs NuPhy’s QMK firmware, which nuphy-config doesn’t support yet, so it leaves it alone.`
-        : 'Not connected. Plug the keyboard in with its USB cable.'
+        : 'Not connected. Check that the switch on the keyboard is on wired, and that the cable carries data, not just power. On a dock? Plug into the Mac directly once and click Allow when macOS asks about the accessory (System Settings → Privacy & Security → Allow accessories to connect), then move it back.'
     : experimental
       ? `Connected by USB cable. Support for the ${plugged.title} is new, so nuphy-config only reads it until you turn on experimental lighting below. Keep NuPhy IO closed while nuphy-config is connected.`
       : 'Connected by USB cable. Everything you set stays on the keyboard after you unplug; Hyper lighting needs the cable in.'
+  const warnings = [
+    state.unstable && 'The keyboard keeps dropping off USB. Some dock ports can’t power it: try a port on the Mac or another dock port.',
+    state.keylight_running && 'Keylight is also running. Quit it so the two apps don’t write to the keyboard at the same time.',
+  ].filter(Boolean)
+  const linkText = [link, ...warnings].join(' ')
 
   return (
     <Page title="Device" meta="Your keyboard, and how nuphy-config talks to it." state={state} board={<Keyboard frame={state.frame} side={state.side} />}>
@@ -85,7 +92,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
           )
         }
       >
-        <p className="row-text">{link}</p>
+        <p className="row-text">{linkText}</p>
         {state.connected && (
           <dl className="facts">
             <dt>Firmware</dt>
