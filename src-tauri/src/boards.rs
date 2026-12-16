@@ -239,15 +239,16 @@ impl Board {
     }
 
     /// Light state bytes: 22 on firmware with built-in shapes, else 17 (BOARDS-2026-11.md §2.3).
+    /// The light state is 22 bytes on the ANSI Air75 V3 from 1.0.17.6 (NuPhy IO's gate), 17 elsewhere.
     pub fn light_state_len(&self, firmware: Option<&str>) -> usize {
-        if self.has_firmware_shapes(firmware) { 22 } else { 17 }
+        if self.pid == 0x1028 && firmware.is_some_and(|v| version(v) >= vec![1, 0, 17, 6]) { 22 } else { 17 }
     }
 
-    /// Built-in shapes (light mode 22) exist only on the ANSI Air75 V3 from 1.0.17.6, which is NuPhy
-    /// IO's `presetShapeLightMode` gate. ISO/JIS firmware 1.0.16.6 turns 22 into 21, and no other board
-    /// has the mode (BOARDS-2026-11.md §2.3).
+    /// Built-in shapes (light mode 22) only on the ANSI Air75 V3 from 1.0.23.6, the firmware traced.
+    /// NuPhy IO gates them at 1.0.17.6, but a real ANSI board on 1.0.17.6 stored 22 as 21 and ignored
+    /// the shape bytes, as ISO/JIS 1.0.16.6 does. Elsewhere nuphy-config draws the shape itself.
     pub fn has_firmware_shapes(&self, firmware: Option<&str>) -> bool {
-        self.pid == 0x1028 && firmware.is_some_and(|v| version(v) >= vec![1, 0, 17, 6])
+        self.pid == 0x1028 && firmware.is_some_and(|v| version(v) >= vec![1, 0, 23, 6])
     }
 }
 
@@ -384,6 +385,16 @@ mod tests {
         assert_eq!(by_id("iso").unwrap().light_state_len(Some("1.0.23.6")), 17);
         assert_eq!(by_pid(0x1026).unwrap().light_state_len(Some("4.0.18.6")), 17);
         assert!(!by_pid(0x1026).unwrap().has_firmware_shapes(Some("4.0.18.6")));
+    }
+
+    #[test]
+    fn built_in_shapes_need_the_traced_firmware_but_the_long_light_state_does_not() {
+        // A real ANSI board on 1.0.17.6 stored mode 22 as 21 and ignored the shape bytes
+        // (read back over 0xD5), so the app draws shapes itself there.
+        let ansi = ansi();
+        assert!(!ansi.has_firmware_shapes(Some("1.0.17.6")));
+        assert!(ansi.has_firmware_shapes(Some("1.0.23.6")));
+        assert_eq!(ansi.light_state_len(Some("1.0.17.6")), 22);
     }
 
     #[test]
