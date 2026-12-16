@@ -8,7 +8,7 @@
 //! - The idle task (0x149c6) saves once the flag is set and more than 999 ms have passed: a 512-byte
 //!   "NRGB" record (0x1468a), erasing one of the two 512-byte slots it alternates between.
 //! - 0xD6 side mode (offset 9) above 4 latches the setter (0xe2f8 only stores while the current mode
-//!   is 4 or less) and the side renderer skips its switch (0xf870). Keylight must never send it.
+//!   is 4 or less) and the side renderer skips its switch (0xf870). nuphy-config must never send it.
 //! - 0xD6 side speed (offset 11) 4 latches its setter the same way (0xe3f0 only stores while the
 //!   current speed is 3 or less).
 

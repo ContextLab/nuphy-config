@@ -1,4 +1,4 @@
-//! Keeps the keyboard's lights in sync with what Keylight is asked for.
+//! Keeps the keyboard's lights in sync with what nuphy-config is asked for.
 //!
 //! Layers, bottom to top: the theme (base), the user's shapes, a preview (unsaved), and while
 //! Hyper is held, only the keys with Hyper shortcuts. Only LEDs that changed are written, side
@@ -7,7 +7,7 @@
 //! second after the last change, so a Hyper highlight would cost a save each time: `Save` keeps
 //! the board from making saves that would be wasted.
 //!
-//! Boards other than the Air75 V3 are experimental (boards.rs): Keylight reads them, and writes only
+//! Boards other than the Air75 V3 are experimental (boards.rs): nuphy-config reads them, and writes only
 //! lighting, only once the user turns that on and the board answered as expected at connect.
 
 use crate::boards::{self, Board, Checks, Matrix, Status, MAX_KEY_LEDS};
@@ -28,13 +28,13 @@ const HYPER_MODS: i64 = 6912; // Carbon ⌃⌥⇧⌘
 const PREVIEW_TTL: Duration = Duration::from_secs(20);
 const SIDE_MIN_INTERVAL: Duration = Duration::from_millis(750);
 /// The Air75 V3 saves its per-key colours once no 0xD8 has changed one for a second (firmware
-/// 1.0.23.6). After this long, Keylight takes it that the board has.
+/// 1.0.23.6). After this long, nuphy-config takes it that the board has.
 const BOARD_SAVES_AFTER: Duration = Duration::from_millis(1500);
 /// The one board and firmware whose save was traced; `Save` holds saves on it only.
 const TRACED: (u16, &str) = (0x1028, "1.0.23.6");
 /// While a save would be wasted, the hidden LED is poked this often, well inside the board's second.
 const NUDGE_EVERY: Duration = Duration::from_millis(500);
-/// Pokes need the board's OS mode to be the bank Keylight writes, read no longer ago than this.
+/// Pokes need the board's OS mode to be the bank nuphy-config writes, read no longer ago than this.
 const MODE_FRESH: Duration = Duration::from_secs(10);
 /// The board is held from saving for at most this long after the colours last really changed.
 const HOLD_FOR: Duration = Duration::from_secs(600);
@@ -115,13 +115,13 @@ struct Plan {
     poke: Option<(u8, Rgb)>,
 }
 
-/// What Keylight knows of the Air75 V3's per-key save (firmware 1.0.23.6, docs/PROTOCOL.md "Flash
+/// What nuphy-config knows of the Air75 V3's per-key save (firmware 1.0.23.6, docs/PROTOCOL.md "Flash
 /// wear"): a 0xD8 that changes a colour marks them all unsaved, and once no 0xD8 has changed one for
 /// a second the board writes all 104 to flash. Showing Hyper and taking it away again would cost
 /// one such write each time, of colours the flash already has.
 ///
 /// So while the save the board is waiting to make would be wasted (a highlight is up, or the
-/// colours are back to what the flash holds), Keylight keeps it waiting: every `NUDGE_EVERY` it
+/// colours are back to what the flash holds), nuphy-config keeps it waiting: every `NUDGE_EVERY` it
 /// writes a new colour to the first side LED, and each change restarts the board's second. 0xD8
 /// keeps and saves that LED like a key (it takes 0..103, FW 0x157fe), but per-key mode never shows
 /// it: the custom renderer paints LEDs 0..83 only (FW 0x9bc8) and the side renderer draws the bars
@@ -130,7 +130,7 @@ struct Plan {
 /// keys and power changes do, so the poking doesn't keep it awake.
 #[derive(Default)]
 struct Save {
-    /// The colours in the board's flash, once Keylight has seen it save them.
+    /// The colours in the board's flash, once nuphy-config has seen it save them.
     flash: Option<Leds>,
     /// When a 0xD8 last changed a colour, while the board hasn't saved since.
     changed: Option<Instant>,
@@ -138,7 +138,7 @@ struct Save {
     real: Option<Instant>,
     /// The last colour poked (its red), so each poke differs from the one before.
     pokes: u8,
-    /// When the board's OS mode (0xA0 byte 0) was last read, and whether it was Keylight's bank. A
+    /// When the board's OS mode (0xA0 byte 0) was last read, and whether it was nuphy-config's bank. A
     /// 0xD8 to the other OS mode's bank goes to that mode's colours, and saves at once when they
     /// aren't the ones loaded and the loaded ones are unsaved (FW 0x15844-0x1590a).
     mode_seen: Option<(Instant, bool)>,
@@ -174,7 +174,7 @@ impl Wire for Keyboard {
     }
 }
 
-/// The side-light block of the light state (offset 9, 8 bytes) for this board. Keylight keeps the
+/// The side-light block of the light state (offset 9, 8 bytes) for this board. nuphy-config keeps the
 /// Air75 V3's mode numbers. Off (4) on any board but the Air75 V3 becomes Static at
 /// brightness 0, which is how NuPhy IO turns a zone off; any other mode the board lacks (Neon on
 /// Node) becomes Static.
@@ -216,15 +216,15 @@ pub struct Engine {
     pid: Option<u16>,
     /// What an experimental board said at connect (boards::Checks).
     checks: Option<Checks>,
-    /// Experimental boards (by id) the user let Keylight write lighting to.
+    /// Experimental boards (by id) the user let nuphy-config write lighting to.
     experimental: BTreeSet<String>,
-    /// Experimental boards (by id) the user let Keylight connect to. Until then they're only seen in
+    /// Experimental boards (by id) the user let nuphy-config connect to. Until then they're only seen in
     /// the device list: no handshake, nothing sent.
     allowed: BTreeSet<String>,
-    /// Experimental boards that failed while connected. Keylight doesn't reconnect them by itself;
+    /// Experimental boards that failed while connected. nuphy-config doesn't reconnect them by itself;
     /// the user clicks Connect again. Not saved.
     halted: BTreeSet<String>,
-    /// Each experimental board's light state as Keylight first found it, read at a connect while
+    /// Each experimental board's light state as nuphy-config first found it, read at a connect while
     /// experimental lighting was off, so switching it off can put the board back.
     original_light: BTreeMap<String, Vec<u8>>,
     /// Off in tests, so nothing ever opens a real keyboard.
@@ -341,15 +341,15 @@ impl Engine {
         self.device.get("firmware").and_then(Value::as_str)
     }
 
-    /// Why Keylight won't write lighting to the board plugged in, or None if it may.
+    /// Why nuphy-config won't write lighting to the board plugged in, or None if it may.
     fn read_only(&self) -> Option<String> {
         let board = self.connected()?;
         if board.status == Status::Supported {
             return None;
         }
-        let Some(checks) = &self.checks else { return Some("Keylight only reads this keyboard: it hasn't answered yet".into()) };
+        let Some(checks) = &self.checks else { return Some("nuphy-config only reads this keyboard: it hasn't answered yet".into()) };
         if let Some(p) = checks.problem(board) {
-            return Some(format!("Keylight only reads this keyboard: {p}"));
+            return Some(format!("nuphy-config only reads this keyboard: {p}"));
         }
         if !self.experimental.contains(&board.id) {
             return Some("Experimental lighting is off".into());
@@ -357,7 +357,7 @@ impl Engine {
         None
     }
 
-    /// Whether Keylight may open this board (handshake and reads). The Air75 V3 always; an
+    /// Whether nuphy-config may open this board (handshake and reads). The Air75 V3 always; an
     /// experimental board once the user clicked Connect, and not again after an error until they do.
     #[cfg(test)]
     fn may_open(&self, b: &Board) -> bool {
@@ -448,7 +448,7 @@ impl Engine {
 
     /// Built-in shapes (light mode 22) exist only on the ANSI board's firmware from 1.0.17.6, which
     /// is NuPhy IO's `presetShapeLightMode` gate. ISO/JIS firmware 1.0.16.6 turns 22 into 21 and
-    /// ignores the shape bytes, and no other board has them, so there Keylight draws the heart itself
+    /// ignores the shape bytes, and no other board has them, so there nuphy-config draws the heart itself
     /// (BOARDS-2026-11.md §2.3). Goes by `pid`, not `kb`, which a flush takes out while it writes.
     fn firmware_shapes(&self) -> bool {
         match self.connected() {
@@ -560,7 +560,7 @@ impl Engine {
         Main::Firmware(vec![SHAPE_MODE, level, speed, 0, 0, 0, r, g, bl], Some(vec![shape, sr, sg, sb, speed]))
     }
 
-    /// Side lights as Keylight keeps them: `[mode, brightness, speed, r, g, b]`, mode in Air75 V3 numbers.
+    /// Side lights as nuphy-config keeps them: `[mode, brightness, speed, r, g, b]`, mode in Air75 V3 numbers.
     fn side_target(&self) -> [u8; 6] {
         let s = &self.side;
         let [r, g, b] = rgb(s.get("color"), [255, 255, 255]);
@@ -616,7 +616,7 @@ impl Engine {
                 .as_object()
                 .unwrap()
                 .clone();
-                // Keylight hasn't been setting this board's lights, so this is the user's own state.
+                // nuphy-config hasn't been setting this board's lights, so this is the user's own state.
                 if let Some(state) = self.checks.as_ref().filter(|c| c.problem(board).is_none()).and_then(|c| c.light_state.clone()) {
                     if !self.experimental.contains(&board.id) {
                         self.original_light.insert(board.id.clone(), state);
@@ -669,7 +669,7 @@ impl Engine {
     }
 
     fn drop_kb(&mut self, e: hid::Error) {
-        eprintln!("keylight: keyboard connection lost: {e}");
+        eprintln!("nuphy-config: keyboard connection lost: {e}");
         if let Some(b) = self.connected().filter(|b| b.status != Status::Supported) {
             self.halted.insert(b.id.clone());
         }
@@ -840,7 +840,7 @@ impl Engine {
         plan
     }
 
-    /// The 0xD6 writes that put an experimental board's lights back as Keylight found them: main
+    /// The 0xD6 writes that put an experimental board's lights back as nuphy-config found them: main
     /// (offset 0, 9 bytes) and side (offset 9, 8 bytes), inside its 17-byte light state.
     fn restore_packets(&self, board: &Board) -> Vec<(u8, usize, Vec<u8>)> {
         match self.original_light.get(&board.id) {
@@ -941,7 +941,7 @@ impl Engine {
             "func" => return self.func(msg),
             "diagnostics" => return self.diagnostics(),
             "connect" => {
-                // The user lets Keylight open an experimental board (or open it again after an error).
+                // The user lets nuphy-config open an experimental board (or open it again after an error).
                 let id = msg.get("board").and_then(Value::as_str).or_else(|| self.device.get("board").and_then(Value::as_str)).unwrap_or("").to_string();
                 match boards::by_id(&id) {
                     Some(b) if b.status == Status::Experimental => {
@@ -953,7 +953,7 @@ impl Engine {
                 }
             }
             "experimental" => {
-                // Lets Keylight write lighting to the experimental board plugged in. It still won't
+                // Lets nuphy-config write lighting to the experimental board plugged in. It still won't
                 // if the board didn't answer as expected (read_only).
                 let Some(board) = self.connected().filter(|b| b.status == Status::Experimental) else {
                     return Err("no experimental keyboard plugged in".into());
@@ -961,7 +961,7 @@ impl Engine {
                 if msg.get("on").and_then(Value::as_bool).unwrap_or(false) {
                     self.experimental.insert(board.id.clone());
                 } else if self.experimental.remove(&board.id) {
-                    // Put back the light state Keylight found, with the same 0xD6 writes it uses.
+                    // Put back the light state nuphy-config found, with the same 0xD6 writes it uses.
                     let packets = self.restore_packets(board);
                     if !packets.is_empty() {
                         self.with_kb(|kb, mode| packets.iter().try_for_each(|(cmd, off, data)| kb.set(*cmd, *off, data, mode)))?;
@@ -1175,7 +1175,7 @@ impl Engine {
         let (base, fw, lights, state, sleep, matrix, defaults) = read;
         let checks = Checks { firmware: hid::firmware_version(&fw), lights, matrix, light_state: state.clone() };
         Ok(json!({
-            "keylight": env!("CARGO_PKG_VERSION"),
+            "nuphy-config": env!("CARGO_PKG_VERSION"),
             "board": board.id,
             "name": board.name(),
             "status": if board.status == Status::Supported { "supported" } else { "experimental" },
@@ -1362,7 +1362,7 @@ mod tests {
     /// never sent.
     fn engine() -> Engine {
         static N: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("keylight-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!("nuphy-config-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         Engine::with_hid(dir.join("state.json"), false)
     }
 
@@ -1505,7 +1505,7 @@ mod tests {
             base(&mut e, shape.clone());
             let p = e.plan(Instant::now());
             assert!(lights(&p).iter().all(|(o, d)| *o + d.len() <= 17 && d[0] != SHAPE_MODE), "{pid:#x}");
-            assert!(signal(&p).is_some(), "Keylight draws the heart itself");
+            assert!(signal(&p).is_some(), "nuphy-config draws the heart itself");
         }
         let mut e = engine();
         plug(&mut e, 0x1028, "1.0.23.6");
@@ -1656,7 +1656,7 @@ mod tests {
             sim.wait(if i % 3 == 0 { 400 } else { 6000 });
         }
         assert_eq!(sim.kb.records(), 1, "nothing new to save");
-        // Keylight quits: the board saves the waiting colours once, as they are.
+        // nuphy-config quits: the board saves the waiting colours once, as they are.
         sim.kb.run(sim.now() + Duration::from_secs(2));
         assert_eq!(sim.kb.records(), 2);
         assert!(sim.e.compose().iter().all(|(l, c)| sim.kb.flash()[*l as usize] == *c), "the keys as shown");
@@ -1841,7 +1841,7 @@ mod tests {
     #[test]
     fn no_pokes_while_the_board_is_in_the_other_os_mode() {
         let mut sim = Sim::air75();
-        sim.kb.set_os(1); // switched to Windows on the keyboard; Keylight writes the Mac bank
+        sim.kb.set_os(1); // switched to Windows on the keyboard; nuphy-config writes the Mac bank
         sim.hyper(300);
         let packets = sim.kb.packets();
         sim.wait(5000);

@@ -41,7 +41,7 @@ pub const GET_TAP_DANCE: u8 = 0xB8;
 pub const SET_TAP_DANCE: u8 = 0xB9;
 pub const GET_TGL: u8 = 0xBB;
 pub const SET_TGL: u8 = 0xBC;
-/// Everything Keylight may send. Not here, on purpose: 0xEF (bootloader), 0xF1 (factory reset),
+/// Everything nuphy-config may send. Not here, on purpose: 0xEF (bootloader), 0xF1 (factory reset),
 /// 0xB4/0xB7/0xBA/0xBD (wipe keymaps and advanced keys), 0xFC, 0xFE and the firmware-only handlers.
 /// Nor 0xD2 GetKeyLightColor: NuPhy IO reads it, but its firmware handler calls through a pointer
 /// we couldn't trace, so it isn't proven to be only a read.
@@ -66,7 +66,7 @@ pub enum Error {
     DongleOnly,
     /// A NuPhy keyboard that doesn't speak this protocol (the QMK boards). Never opened.
     Unsupported(&'static str),
-    /// An experimental board the user hasn't let Keylight connect to: seen in the device list only,
+    /// An experimental board the user hasn't let nuphy-config connect to: seen in the device list only,
     /// never opened, no handshake. Holds its PID.
     Waiting(u16),
     Other(String),

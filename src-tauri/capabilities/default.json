@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the Keylight window may do",
+  "description": "What the nuphy-config window may do",
   "windows": ["main"],
   "permissions": ["core:default", "core:window:allow-start-dragging", "autostart:default"]
 }

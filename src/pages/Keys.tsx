@@ -136,11 +136,11 @@ export function KeysPage({ ctx }: { ctx: Ctx }) {
           <p>
             {info.outdated && info.missing.length === 0 ? (
               <>
-                <strong>Your rules call an older helper.</strong> Point them at Keylight so Hyper lights up from here.
+                <strong>Your rules call an older helper.</strong> Point them at nuphy-config so Hyper lights up from here.
               </>
             ) : (
               <>
-                <strong>{info.missing.length === 3 ? 'Set up the remaps.' : `${info.missing.length} remap${info.missing.length === 1 ? ' is' : 's are'} missing.`}</strong> Keylight adds the rules
+                <strong>{info.missing.length === 3 ? 'Set up the remaps.' : `${info.missing.length} remap${info.missing.length === 1 ? ' is' : 's are'} missing.`}</strong> nuphy-config adds the rules
                 below to your Karabiner profile; nothing else changes, and a backup is kept.
               </>
             )}

@@ -1702,19 +1702,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "keylight"
-version = "0.4.1"
-dependencies = [
- "hidapi",
- "libc",
- "plist",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1970,6 +1957,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "nuphy-config"
+version = "0.4.1"
+dependencies = [
+ "hidapi",
+ "libc",
+ "plist",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
 ]
 
 [[package]]

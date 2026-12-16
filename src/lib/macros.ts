@@ -123,7 +123,7 @@ export function encodeChecked(macros: Macro[]): number[] {
   const bytes = encodeArea(macros)
   if (bytes.length !== AREA_BYTES || bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 0xff)) throw new Error('The macro data came out malformed.')
   const back = decodeArea(bytes)
-  if (back.issues.length || !sameMacros(back.macros, macros)) throw new Error('The macro data didn’t read back the same, so Keylight didn’t send it.')
+  if (back.issues.length || !sameMacros(back.macros, macros)) throw new Error('The macro data didn’t read back the same, so nuphy-config didn’t send it.')
   return bytes
 }
 

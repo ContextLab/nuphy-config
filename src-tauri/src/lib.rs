@@ -1,7 +1,7 @@
-//! Keylight: lights, shapes and keys for the NuPhy Air75 V3.
+//! nuphy-config: lights, shapes and keys for the NuPhy Air75 V3.
 //!
 //! The app owns the keyboard connection itself (engine + hid), keeps running in the menu bar, and
-//! listens on a local socket so Karabiner can tell it when Hyper is held (`keylight hyper on`).
+//! listens on a local socket so Karabiner can tell it when Hyper is held (`nuphy-config hyper on`).
 
 mod boards;
 mod caps;
@@ -30,15 +30,15 @@ pub fn home() -> PathBuf {
 
 /// Settings and the socket. Short on purpose: socket paths are limited to 104 bytes.
 pub fn data_dir() -> PathBuf {
-    home().join("Library/Application Support/Keylight")
+    home().join("Library/Application Support/nuphy-config")
 }
 
 /// The executable Karabiner should call: the installed app's, wherever it lives.
 fn bin_path() -> String {
-    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "/Applications/Keylight.app/Contents/MacOS/keylight".into())
+    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "/Applications/nuphy-config.app/Contents/MacOS/nuphy-config".into())
 }
 
-/// Command-line mode: `keylight hyper on|off`, `keylight caps-toggle`, `keylight send '{json}'`.
+/// Command-line mode: `nuphy-config hyper on|off`, `nuphy-config caps-toggle`, `nuphy-config send '{json}'`.
 /// Returns an exit code when the arguments were a command, None to start the app.
 pub fn cli(args: &[String]) -> Option<i32> {
     let msg = match args.first().map(String::as_str)? {
@@ -67,7 +67,7 @@ pub fn cli(args: &[String]) -> Option<i32> {
             });
         }
         "help" | "--help" | "-h" => {
-            println!("keylight [hyper on|off | caps-toggle | setup-karabiner | send '<json>']  (no arguments: open the app)");
+            println!("nuphy-config [hyper on|off | caps-toggle | setup-karabiner | send '<json>']  (no arguments: open the app)");
             return Some(0);
         }
         _ => return None,
@@ -106,7 +106,7 @@ fn karabiner_set(description: String, enabled: bool) -> Result<(), String> {
     karabiner::set_enabled(&description, enabled)
 }
 
-/// Adds Keylight's rules (Hyper, Caps Lock as Control, both Shifts) and points old ones at this app.
+/// Adds nuphy-config's rules (Hyper, Caps Lock as Control, both Shifts) and points old ones at this app.
 #[tauri::command]
 fn karabiner_install() -> Result<Vec<String>, String> {
     let bin = bin_path();
@@ -152,7 +152,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("open", "Open Keylight")?,
+            &item("open", "Open nuphy-config")?,
             &PredefinedMenuItem::separator(app)?,
             &item("theme:warm", "Warm")?,
             &item("theme:stripes", "Stripes")?,
@@ -162,17 +162,17 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::separator(app)?,
         ],
     )?;
-    menu.append(&item("quit", "Quit Keylight")?)?;
+    menu.append(&item("quit", "Quit nuphy-config")?)?;
     Ok(menu)
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu(app)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
-    TrayIconBuilder::with_id("keylight")
+    TrayIconBuilder::with_id("nuphy-config")
         .icon(icon)
         .icon_as_template(true)
-        .tooltip("Keylight")
+        .tooltip("nuphy-config")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {
@@ -195,7 +195,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// First run: bring over settings from nuphyd (the script Keylight grew out of), if there are any.
+/// First run: bring over settings from nuphyd (the script nuphy-config grew out of), if there are any.
 fn state_path() -> PathBuf {
     let path = data_dir().join("state.json");
     let old = home().join(".local/state/nuphy/state.json");
@@ -232,7 +232,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps Keylight in the menu bar, still driving the lights.
+            // Closing the window keeps nuphy-config in the menu bar, still driving the lights.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -240,7 +240,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![daemon, karabiner_rules, karabiner_set, karabiner_install, open_karabiner, autostart, open_releases])
         .build(tauri::generate_context!())
-        .expect("error while building Keylight")
+        .expect("error while building nuphy-config")
         .run(|app, event| {
             if let RunEvent::Reopen { .. } = event {
                 show_main(app);

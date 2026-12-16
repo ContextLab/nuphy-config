@@ -316,8 +316,8 @@ export function checkWrite(o: Extract<Op, { op: 'advanced_write' }>) {
   const t = TABLES[o.table]
   const half = t.total / 2
   if (o.bytes.length !== t.entry || o.offset % t.entry || o.offset < 0 || o.offset + t.entry > t.total || Math.floor(o.offset / half) !== Math.floor((o.offset + t.entry - 1) / half))
-    throw new Error('Keylight built a write outside one entry, so it didn’t send it.')
-  if (o.bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 0xff)) throw new Error('Keylight built a malformed entry, so it didn’t send it.')
+    throw new Error('nuphy-config built a write outside one entry, so it didn’t send it.')
+  if (o.bytes.some((b) => !Number.isInteger(b) || b < 0 || b > 0xff)) throw new Error('nuphy-config built a malformed entry, so it didn’t send it.')
 }
 
 // ---- words ------------------------------------------------------------------------------------

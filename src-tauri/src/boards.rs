@@ -1,8 +1,8 @@
-//! Every NuPhy IO (S4) keyboard Keylight knows: PID, family, LED counts, key matrix, and which LED
+//! Every NuPhy IO (S4) keyboard nuphy-config knows: PID, family, LED counts, key matrix, and which LED
 //! sits under each key. The data is `src/lib/boards.gen.json` (written by scripts/gen-boards.mjs from
 //! NuPhy IO's layouts), shared with the app. The Air75 V3 keeps its hand-written layouts (layout.rs).
 //!
-//! Only the Air75 V3 is `Supported`. Every other board is `Experimental`: Keylight reads it, and
+//! Only the Air75 V3 is `Supported`. Every other board is `Experimental`: nuphy-config reads it, and
 //! writes nothing until the user turns on experimental lighting and the board answers as its entry
 //! says it should (see `Checks`).
 
@@ -72,7 +72,7 @@ pub struct Board {
     pub side_leds: u8,
     /// What 0xD1 GetLightCount returns in NuPhy's current firmware, where we have it.
     pub lights: Option<u8>,
-    /// The oldest firmware Keylight writes to: the version the research traced (experimental boards).
+    /// The oldest firmware nuphy-config writes to: the version the research traced (experimental boards).
     pub min_fw: Option<String>,
     pub matrix: Matrix,
     leds: HashMap<String, u8>,
@@ -82,7 +82,7 @@ pub struct Board {
 /// The most key LEDs any board has, for reading saved shapes before the board is known.
 pub const MAX_KEY_LEDS: u8 = 128;
 
-/// NuPhy keyboards on QMK, which use VIA instead of NuPhy IO. Keylight recognises them by PID but
+/// NuPhy keyboards on QMK, which use VIA instead of NuPhy IO. nuphy-config recognises them by PID but
 /// never opens them (BOARDS-2026-11.md §5).
 pub const QMK_BOARDS: [(u16, &str); 8] = [
     (0x3255, "Air60 V2"),
@@ -182,7 +182,7 @@ impl Board {
         if self.family == Family::Halo { 20 } else { 21 }
     }
 
-    /// Keylight's effect numbers are the Air75 V3's (1-20). Halo has no Identify (18), so Windmill and
+    /// nuphy-config's effect numbers are the Air75 V3's (1-20). Halo has no Identify (18), so Windmill and
     /// Diagonal move down one. None if this board doesn't have the effect.
     pub fn effect_mode(&self, mode: u8) -> Option<u8> {
         match (self.family, mode) {
@@ -193,12 +193,12 @@ impl Board {
         }
     }
 
-    /// Keylight's side-light modes are the Air75 V3's numbers: 0 Time (flowing), 1 Neon, 2 Static,
+    /// nuphy-config's side-light modes are the Air75 V3's numbers: 0 Time (flowing), 1 Neon, 2 Static,
     /// 3 Breathe, and 4, which the Air75 shows as off. Returns the board's own mode, or None where
     /// it has no such mode; "off" is then brightness 0 (BOARDS-2026-11.md §3).
     pub fn side_mode(&self, mode: u8) -> Option<u8> {
         match self.family {
-            // Mode 4 (Rhythm) looks dark on the Air75 V3, which Keylight has always used as Off.
+            // Mode 4 (Rhythm) looks dark on the Air75 V3, which nuphy-config has always used as Off.
             Family::Air75 => (mode <= 4).then_some(mode),
             // Same numbers on the Air65/Air100 V3, but Off is brightness 0 there, as NuPhy IO does it.
             // Kick75 has no Rhythm at all.
@@ -272,7 +272,7 @@ pub struct Checks {
 
 impl Checks {
     /// Why per-key writes would be unsafe or wrong on this board, or None if it all matches.
-    /// - 0xD1 must answer, cover every key and side LED Keylight would use, and equal the firmware's
+    /// - 0xD1 must answer, cover every key and side LED nuphy-config would use, and equal the firmware's
     ///   count where we know it (the old 0xD8 handler writes past its buffer at `led == count`).
     /// - 0xA0 must give the board's matrix, so it's the board we think it is.
     /// - 0xD5 must answer at the expected length, with modes in range.
@@ -280,7 +280,7 @@ impl Checks {
         if let Some(min) = &board.min_fw {
             match &self.firmware {
                 None => return Some("it didn't say which firmware it runs (0xA1)".into()),
-                Some(v) if version(v) < version(min) => return Some(format!("its firmware is {v}, and Keylight needs {min} or later; update it with NuPhy IO")),
+                Some(v) if version(v) < version(min) => return Some(format!("its firmware is {v}, and nuphy-config needs {min} or later; update it with NuPhy IO")),
                 _ => {}
             }
         }

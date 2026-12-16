@@ -1,5 +1,5 @@
 {
-  "name": "keylight",
+  "name": "nuphy-config",
   "private": true,
   "version": "0.4.1",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "app": "tauri dev",
     "app:build": "tauri build --bundles app",
-    "test": "node --test src/lib/*.test.ts"
+    "test": "node --test src/lib/*.test.ts dev/*.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

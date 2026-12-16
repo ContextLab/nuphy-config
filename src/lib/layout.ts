@@ -1,5 +1,5 @@
 /**
- * Every keyboard Keylight draws. The Air75 V3 is drawn by hand below, in its three layouts (ANSI,
+ * Every keyboard nuphy-config draws. The Air75 V3 is drawn by hand below, in its three layouts (ANSI,
  * ISO, JIS): every key's place in key units (1u = one alpha key), its LED index, and the name the
  * engine uses for it. 16u wide, 6 rows. The other NuPhy IO boards come from boards.gen.json, which
  * scripts/gen-boards.mjs writes from NuPhy IO's layouts; their legends are borrowed from the Air75 V3
@@ -70,9 +70,9 @@ export type Board = {
   keyLeds: number
   /** LED range [start, end) of each row, as the engine paints row-based themes. */
   rows: [number, number][]
-  /** Keymap data index -> key id (see keycodes.ts MATRIX). Empty where Keylight can't remap keys yet. */
+  /** Keymap data index -> key id (see keycodes.ts MATRIX). Empty where nuphy-config can't remap keys yet. */
   matrix: readonly (string | null)[]
-  /** Stock keymap, 8 layers x 98 words. Empty where Keylight can't remap keys yet. */
+  /** Stock keymap, 8 layers x 98 words. Empty where nuphy-config can't remap keys yet. */
   defaults: readonly (readonly number[])[]
   /** The key Karabiner turns into Hyper (Right ⌘). JIS has no Right ⌘. */
   hyperKey: string | null

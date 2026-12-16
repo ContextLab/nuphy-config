@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 
-const SOCK = join(homedir(), 'Library/Application Support/Keylight/keylight.sock')
+const SOCK = join(homedir(), 'Library/Application Support/nuphy-config/nuphy-config.sock')
 const KARABINER = join(homedir(), '.config/karabiner/karabiner.json')
 
 function daemon(msg: string): Promise<string> {
@@ -24,12 +24,24 @@ function profile(config: any) {
   return config.profiles.find((p: any) => p.selected) ?? config.profiles[0]
 }
 
+/** True when a request came from a page this dev server served (or from a tool that sends no Origin,
+ * like curl). Any other website is refused, so it can't drive the keyboard by a cross-site POST. */
+export function sameOrigin(origin: string | undefined, host: string | undefined): boolean {
+  // The Host must be a loopback name, or a rebinding page (evil.example -> 127.0.0.1) would match itself.
+  if (host === undefined || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return false
+  return origin === undefined || origin === `http://${host}`
+}
+
 export function devApi(): Plugin {
   return {
-    name: 'keylight-dev-api',
+    name: 'nuphy-config-dev-api',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith('/api/')) return next()
+        if (!sameOrigin(req.headers.origin, req.headers.host)) {
+          res.statusCode = 403
+          return res.end('forbidden: cross-origin request')
+        }
         let body = ''
         for await (const chunk of req) body += chunk
         try {
@@ -46,8 +58,8 @@ export function devApi(): Plugin {
               const rule = p.complex_modifications.rules.find((r: any) => r.description === msg.description)
               if (msg.enabled) delete rule.enabled
               else rule.enabled = false
-              writeFileSync(KARABINER + '.keylight', JSON.stringify(config, null, 2) + '\n')
-              renameSync(KARABINER + '.keylight', KARABINER)
+              writeFileSync(KARABINER + '.nuphy-config', JSON.stringify(config, null, 2) + '\n')
+              renameSync(KARABINER + '.nuphy-config', KARABINER)
               return res.end('')
             }
             const rules = p.complex_modifications.rules.map((r: any) => ({ description: r.description, enabled: r.enabled !== false }))

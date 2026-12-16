@@ -1,11 +1,11 @@
 [package]
-name = "keylight"
+name = "nuphy-config"
 version = "0.4.1"
 description = "Lights, shapes and keys for the NuPhy Air75 V3"
 edition = "2024"
 
 [lib]
-name = "keylight_lib"
+name = "nuphy_config_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

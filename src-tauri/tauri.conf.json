@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Keylight",
+  "productName": "nuphy-config",
   "version": "0.4.1",
-  "identifier": "com.kelvinamoaba.keylight",
+  "identifier": "org.contextlab.nuphy-config",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:4322",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Keylight",
+        "title": "nuphy-config",
         "width": 1180,
         "height": 800,
         "minWidth": 980,
@@ -45,7 +45,7 @@
       "app"
     ],
     "category": "Utility",
-    "copyright": "Kelvin Amoaba",
+    "copyright": "Kelvin Amoaba; Contextual Dynamics Lab",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

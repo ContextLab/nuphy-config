@@ -294,7 +294,7 @@ export function MacrosPage({ ctx, onAssign }: { ctx: Ctx; onAssign: (os: Os, id:
       const now = await daemon<{ bytes: number[] }>({ op: 'macros', os })
       if (!sameBytes(now.bytes, area.bytes)) {
         setStale(true)
-        throw new Error('The macros on the keyboard changed since Keylight read them. Read them again, then redo your edits.')
+        throw new Error('The macros on the keyboard changed since nuphy-config read them. Read them again, then redo your edits.')
       }
       await backupOnce()
       await daemon({ op: 'macro_write', os, bytes })
@@ -421,7 +421,7 @@ export function MacrosPage({ ctx, onAssign }: { ctx: Ctx; onAssign: (os: Os, id:
             <div className="setup">
               <p>
                 {issues.length === 1 ? `M${issues[0].id + 1} holds` : `${issues.length} slots (${issues.map((i) => `M${i.id + 1}`).join(', ')}) hold`} leftover data instead of a
-                macro. Keylight shows {issues.length === 1 ? 'it' : 'them'} as empty, and saving {modeName} macros clears {issues.length === 1 ? 'it' : 'them'}.
+                macro. nuphy-config shows {issues.length === 1 ? 'it' : 'them'} as empty, and saving {modeName} macros clears {issues.length === 1 ? 'it' : 'them'}.
               </p>
             </div>
           )}
@@ -493,7 +493,7 @@ export function MacrosPage({ ctx, onAssign }: { ctx: Ctx; onAssign: (os: Os, id:
                       <span className="live-dot" /> Recording
                     </span>
                     <p>
-                      Type the keys for this macro, then press <kbd>esc</kbd> or Stop. Keylight never sees esc itself, or shortcuts that macOS or another app takes first, like
+                      Type the keys for this macro, then press <kbd>esc</kbd> or Stop. nuphy-config never sees esc itself, or shortcuts that macOS or another app takes first, like
                       ⌘Tab and your Hyper shortcuts. Add those with Add key.
                       {skipped && <> Skipped {skipped}, which a macro can’t send.</>}
                     </p>

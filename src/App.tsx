@@ -71,7 +71,7 @@ export default function App() {
       <aside className="sidebar-wrap">
         <div className="sidebar">
           <div className="brand" data-tauri-drag-region>
-            keylight
+            nuphy-config
           </div>
           <ul className="nav">
             {PAGES.map((p) => (
@@ -152,7 +152,7 @@ function NotYetPage({ ctx, title }: { ctx: Ctx; title: string }) {
   return (
     <Page title={title} meta={`Not on the ${board.title} yet.`} state={state} board={<Keyboard frame={state.frame} side={state.side} />}>
       <p className="row-help">
-        Keylight can only change keymaps, macros and advanced keys on the Air75 V3 for now. The {board.title} uses the same commands, but its key matrix hasn’t been checked yet. Copy the
+        nuphy-config can only change keymaps, macros and advanced keys on the Air75 V3 for now. The {board.title} uses the same commands, but its key matrix hasn’t been checked yet. Copy the
         diagnostics on the Device page and send them to us to help.
       </p>
     </Page>
@@ -189,7 +189,7 @@ export function themeSwatch(state: DaemonState) {
 
 function Connection({ state, offline }: { state: DaemonState | null; offline: boolean }) {
   const [kind, text] = offline
-    ? ['bad', 'Keylight isn’t running']
+    ? ['bad', 'nuphy-config isn’t running']
     : !state
       ? ['wait', 'Connecting…']
       : state.connected

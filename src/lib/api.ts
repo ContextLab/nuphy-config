@@ -54,7 +54,7 @@ export type Device = {
 
 export type DaemonState = {
   connected: boolean
-  /** False when the keyboard's firmware has no built-in shapes (all but the ANSI Air75 V3); Keylight draws the heart itself. */
+  /** False when the keyboard's firmware has no built-in shapes (all but the ANSI Air75 V3); nuphy-config draws the heart itself. */
   firmware_shapes?: boolean
   device: Device
   /** Why it isn't connected: "dongle", "unplugged", "unsupported: <name>", or a message. */
@@ -63,7 +63,7 @@ export type DaemonState = {
   layout?: string
   /** Set on the Device page when detection is wrong; null = follow the keyboard. */
   layout_override?: string | null
-  /** Why Keylight only reads the board plugged in (experimental boards), or null if it writes lighting. */
+  /** Why nuphy-config only reads the board plugged in (experimental boards), or null if it writes lighting. */
   read_only?: string | null
   /** Experimental lighting is on for the board plugged in. */
   experimental?: boolean
@@ -88,7 +88,7 @@ export type DaemonState = {
 
 /**
  * An experimental board that's plugged in but not connected: either the user hasn't clicked Connect
- * yet ("waiting"), or it failed and Keylight won't reopen it by itself ("disconnected").
+ * yet ("waiting"), or it failed and nuphy-config won't reopen it by itself ("disconnected").
  */
 export function pendingBoard(state: DaemonState): { id: string; why: 'waiting' | 'disconnected' } | null {
   const m = !state.connected && state.error?.match(/^(waiting|disconnected): (.+)$/)
@@ -102,9 +102,9 @@ export type Rules = {
   rules: Rule[]
   /** karabiner.json exists (Karabiner-Elements has been set up). */
   installed: boolean
-  /** Keylight's rules that this profile doesn't have yet. */
+  /** nuphy-config's rules that this profile doesn't have yet. */
   missing: string[]
-  /** Some Keylight rules call an older helper instead of this app. */
+  /** Some nuphy-config rules call an older helper instead of this app. */
   outdated: boolean
 }
 

@@ -174,8 +174,8 @@ export function LightingPage({ ctx }: { ctx: Ctx }) {
 
       {base.name === 'shape' && (
         <>
-          <Row title="Shape" aside={<span className="row-note">{state.firmware_shapes === false ? 'drawn by Keylight' : 'drawn by the keyboard'}</span>}>
-            {state.firmware_shapes === false && <p className="row-help">This keyboard’s firmware has no built-in shapes, so Keylight draws the heart itself. Try the Shapes page for more.</p>}
+          <Row title="Shape" aside={<span className="row-note">{state.firmware_shapes === false ? 'drawn by nuphy-config' : 'drawn by the keyboard'}</span>}>
+            {state.firmware_shapes === false && <p className="row-help">This keyboard’s firmware has no built-in shapes, so nuphy-config draws the heart itself. Try the Shapes page for more.</p>}
             <div className="chips">
               {FIRMWARE_SHAPES.slice(0, state.firmware_shapes === false ? 1 : undefined).map((name, i) => (
                 <button key={name} className={`chip${(base.shape ?? 0) === i ? ' on' : ''}`} onClick={() => apply({ ...base, shape: i })}>

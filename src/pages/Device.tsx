@@ -48,23 +48,23 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
 
   const unsupported = !state.connected && state.error?.startsWith('unsupported: ') ? state.error.slice('unsupported: '.length) : null
   const pending = pendingBoard(state)
-  const together = 'Quit NuPhy IO first: it and Keylight shouldn’t talk to the keyboard at the same time.'
+  const together = 'Quit NuPhy IO first: it and nuphy-config shouldn’t talk to the keyboard at the same time.'
   const link = !state.connected
     ? pending?.why === 'waiting'
-      ? `Keylight found a ${plugged.title}. Support for it is experimental, so Keylight hasn’t talked to it yet. Click Connect to let it read the board; it changes nothing until you turn on experimental lighting. ${together}`
+      ? `nuphy-config found a ${plugged.title}. Support for it is experimental, so nuphy-config hasn’t talked to it yet. Click Connect to let it read the board; it changes nothing until you turn on experimental lighting. ${together}`
       : pending
-        ? `Disconnected from the ${plugged.title} after an error, so Keylight won’t reconnect by itself. Connect again when you’re ready. ${together}`
+        ? `Disconnected from the ${plugged.title} after an error, so nuphy-config won’t reconnect by itself. Connect again when you’re ready. ${together}`
         : state.error === 'dongle'
-      ? 'Typing through the 2.4G dongle. NuPhy’s dongle only carries keystrokes, so settings need the USB cable. Plug it in and Keylight connects by itself.'
+      ? 'Typing through the 2.4G dongle. NuPhy’s dongle only carries keystrokes, so settings need the USB cable. Plug it in and nuphy-config connects by itself.'
       : unsupported
-        ? `Keylight found a ${unsupported}. That board runs NuPhy’s QMK firmware, which Keylight doesn’t support yet, so it leaves it alone.`
+        ? `nuphy-config found a ${unsupported}. That board runs NuPhy’s QMK firmware, which nuphy-config doesn’t support yet, so it leaves it alone.`
         : 'Not connected. Plug the keyboard in with its USB cable.'
     : experimental
-      ? `Connected by USB cable. Support for the ${plugged.title} is new, so Keylight only reads it until you turn on experimental lighting below. Keep NuPhy IO closed while Keylight is connected.`
+      ? `Connected by USB cable. Support for the ${plugged.title} is new, so nuphy-config only reads it until you turn on experimental lighting below. Keep NuPhy IO closed while nuphy-config is connected.`
       : 'Connected by USB cable. Everything you set stays on the keyboard after you unplug; Hyper lighting needs the cable in.'
 
   return (
-    <Page title="Device" meta="Your keyboard, and how Keylight talks to it." state={state} board={<Keyboard frame={state.frame} side={state.side} />}>
+    <Page title="Device" meta="Your keyboard, and how nuphy-config talks to it." state={state} board={<Keyboard frame={state.frame} side={state.side} />}>
       <Row
         icon="keyboard"
         title={
@@ -127,7 +127,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
             ? `Drawn and mapped as ${board.name}, whatever the keyboard reports${detected && detected !== override ? ` (it says ${BOARDS[detected].name})` : ''}. Choose Auto to follow the keyboard again.`
             : state.connected && detected
               ? `${board.name}, as the keyboard reports it. If the keys on screen don’t match yours, pick your layout here.`
-              : `Drawn as ${board.name}${state.layout && !state.connected ? ', the last layout Keylight saw' : ''}. Keylight picks the layout up from the keyboard when it’s plugged in.`}
+              : `Drawn as ${board.name}${state.layout && !state.connected ? ', the last layout nuphy-config saw' : ''}. nuphy-config picks the layout up from the keyboard when it’s plugged in.`}
         </p>
       </Row>
       )}
@@ -137,7 +137,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
           <p className="row-help">Shows up once the keyboard is plugged in with its USB cable.</p>
         ) : experimental ? (
           <p className="row-help">
-            {sleep.enabled ? `Lights off after ${sleep.minutes} min, deep sleep after ${sleep.deep_minutes} min.` : 'Auto-sleep is off.'} Keylight can’t change this on the {plugged.title} yet.
+            {sleep.enabled ? `Lights off after ${sleep.minutes} min, deep sleep after ${sleep.deep_minutes} min.` : 'Auto-sleep is off.'} nuphy-config can’t change this on the {plugged.title} yet.
           </p>
         ) : sleep.enabled ? (
           <div className="sleep-grid">
@@ -180,7 +180,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
         aside={login !== null && <Toggle on={login} onChange={(on) => autostart(on).then(setLogin)} label="Open at login" />}
       >
         <p className="row-help">
-          Keylight lives in the menu bar and keeps the lights and Hyper working with its window closed. It has made {state.writes} {state.writes === 1 ? 'change' : 'changes'} on the keyboard since it started, writing only the keys that change.
+          nuphy-config lives in the menu bar and keeps the lights and Hyper working with its window closed. It has made {state.writes} {state.writes === 1 ? 'change' : 'changes'} on the keyboard since it started, writing only the keys that change.
         </p>
       </Row>
 
@@ -188,11 +188,11 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
 
       <Row icon="terminal" title="From the command line">
         <p className="row-help">
-          Karabiner tells Keylight about Hyper with <code>keylight hyper on</code>. Scripts can send anything the app can, e.g. <code>{`keylight send '{"op":"base","name":"rainbow"}'`}</code>. The command lives at <code>/Applications/Keylight.app/Contents/MacOS/keylight</code>.
+          Karabiner tells nuphy-config about Hyper with <code>nuphy-config hyper on</code>. Scripts can send anything the app can, e.g. <code>{`nuphy-config send '{"op":"base","name":"rainbow"}'`}</code>. The command lives at <code>/Applications/nuphy-config.app/Contents/MacOS/nuphy-config</code>.
         </p>
       </Row>
 
-      <Row icon="shield" title="What Keylight sends">
+      <Row icon="shield" title="What nuphy-config sends">
         <p className="row-help">
           Lighting, side lights, sleep and typing settings, keymaps and macros, and nothing else. It never sends the commands for firmware updates, factory reset, or wiping keymaps, and it backs up your keymap before its first change. On experimental boards it sends lighting only, and only once you turn it on.
         </p>
@@ -202,7 +202,7 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
 }
 
 /**
- * Read-only until the user says otherwise, and then only if the board answered as Keylight expects
+ * Read-only until the user says otherwise, and then only if the board answered as nuphy-config expects
  * (its LED count, key matrix and light state; src-tauri/src/boards.rs `Checks`).
  */
 function Experimental({ ctx, title }: { ctx: Ctx; title: string }) {
@@ -210,16 +210,16 @@ function Experimental({ ctx, title }: { ctx: Ctx; title: string }) {
   const problem = state.check_problem
   const on = !!state.experimental
   // Old firmware keeps per-key colours in memory only (BOARDS-2026-11.md §2.1).
-  const dark = 'Per-key colours can go dark when Keylight isn’t running, such as on battery or after the keyboard restarts.'
+  const dark = 'Per-key colours can go dark when nuphy-config isn’t running, such as on battery or after the keyboard restarts.'
   const toggle = (next: boolean) => send({ op: 'experimental', on: next }, (s) => ({ ...s, experimental: next, read_only: next ? null : 'Experimental lighting is off' }))
   return (
     <Row icon="shield" title="Experimental lighting" aside={!problem && <Toggle on={on} onChange={toggle} label="Experimental lighting" />}>
       <p className="row-help">
         {problem
-          ? `The ${title} didn’t answer the way Keylight expects (${problem}), so it stays read-only. Copy the diagnostics above and send them to us, and we’ll sort it out.`
+          ? `The ${title} didn’t answer the way nuphy-config expects (${problem}), so it stays read-only. Copy the diagnostics above and send them to us, and we’ll sort it out.`
           : on
-            ? `Keylight sets the lights on the ${title}: themes, shapes, effects and side lights. Keymaps, macros and settings aren’t available yet. If a key lights up in the wrong place, copy the diagnostics and tell us which one. Switching this off puts the lights back as Keylight found them. ${dark}`
-            : `Keylight reads the ${title} but doesn’t change it. Turn this on to let it set the lights. The key map comes from NuPhy IO and hasn’t been checked on a real board yet, so some keys may light up in the wrong place. Keymaps, macros and settings aren’t available yet. ${dark}`}
+            ? `nuphy-config sets the lights on the ${title}: themes, shapes, effects and side lights. Keymaps, macros and settings aren’t available yet. If a key lights up in the wrong place, copy the diagnostics and tell us which one. Switching this off puts the lights back as nuphy-config found them. ${dark}`
+            : `nuphy-config reads the ${title} but doesn’t change it. Turn this on to let it set the lights. The key map comes from NuPhy IO and hasn’t been checked on a real board yet, so some keys may light up in the wrong place. Keymaps, macros and settings aren’t available yet. ${dark}`}
       </p>
     </Row>
   )

@@ -22,12 +22,12 @@ export function Page({ title, meta, board, state, children, actions }: { title: 
       </header>
       <div className="board">{board}</div>
       {!state.connected && unsupported && (
-        <p className="board-note">Keylight found a {unsupported}, which runs NuPhy’s QMK firmware. Keylight doesn’t support QMK boards yet, so it leaves it alone.</p>
+        <p className="board-note">nuphy-config found a {unsupported}, which runs NuPhy’s QMK firmware. nuphy-config doesn’t support QMK boards yet, so it leaves it alone.</p>
       )}
       {pending && (
         <p className="board-note experimental">
           {pending.why === 'waiting'
-            ? `${name} found. Support is experimental, so Keylight hasn’t connected to it yet. Connect on the Device page.`
+            ? `${name} found. Support is experimental, so nuphy-config hasn’t connected to it yet. Connect on the Device page.`
             : `Disconnected from the ${name} after an error. Connect again on the Device page.`}
         </p>
       )}
@@ -40,8 +40,8 @@ export function Page({ title, meta, board, state, children, actions }: { title: 
       {state.connected && state.read_only && (
         <p className="board-note experimental">
           {state.check_problem
-            ? `${name} detected, but Keylight only reads it: ${state.check_problem}. Changes here are saved but not sent.`
-            : `${name} detected. Support is experimental, so Keylight only reads it for now: changes here are saved but not sent. Turn on experimental lighting on the Device page to try them.`}
+            ? `${name} detected, but nuphy-config only reads it: ${state.check_problem}. Changes here are saved but not sent.`
+            : `${name} detected. Support is experimental, so nuphy-config only reads it for now: changes here are saved but not sent. Turn on experimental lighting on the Device page to try them.`}
         </p>
       )}
       <motion.section className="panel" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>

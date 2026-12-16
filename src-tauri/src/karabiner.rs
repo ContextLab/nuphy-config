@@ -1,5 +1,5 @@
 //! Reads and edits the Karabiner-Elements config (~/.config/karabiner/karabiner.json): lists the
-//! selected profile's complex modification rules, turns them on and off, installs Keylight's three
+//! selected profile's complex modification rules, turns them on and off, installs nuphy-config's three
 //! rules, and points their shell commands at this app's executable. Karabiner reloads the file by
 //! itself when it changes.
 //!
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Keylight's rules, by description. A rule with one of these descriptions counts as Keylight's.
+/// nuphy-config's rules, by description. A rule with one of these descriptions counts as nuphy-config's.
 pub const HYPER_RULE: &str = "Right Command to Hyper (ctrl+opt+cmd+shift)";
 pub const SHIFTS_RULE: &str = "Both shifts together toggle Caps Lock";
 pub const CAPS_RULE: &str = "Caps Lock: hold = Control, double-tap = Caps Lock";
@@ -25,8 +25,8 @@ pub fn path() -> PathBuf {
 }
 
 /// `{profile, rules: [{description, enabled}], installed, missing, outdated}`.
-/// `installed`: karabiner.json exists. `missing`: Keylight rules not in the profile.
-/// `outdated`: a Keylight rule runs an older helper (nuphyctl, caps-toggle, another Keylight
+/// `installed`: karabiner.json exists. `missing`: nuphy-config rules not in the profile.
+/// `outdated`: a nuphy-config rule runs an older helper (nuphyctl, caps-toggle, another nuphy-config
 /// path) instead of `bin`; `repoint(bin)` fixes it.
 pub fn rules(bin: &str) -> Result<Value, String> {
     rules_at(&path(), bin)
@@ -37,13 +37,13 @@ pub fn set_enabled(description: &str, enabled: bool) -> Result<(), String> {
     set_enabled_at(&path(), description, enabled)
 }
 
-/// Adds whichever Keylight rules the selected profile lacks (matched by description) and returns
+/// Adds whichever nuphy-config rules the selected profile lacks (matched by description) and returns
 /// the descriptions added. Rules already there are left alone, even if they differ.
 pub fn install(bin: &str) -> Result<Vec<String>, String> {
     install_at(&path(), bin)
 }
 
-/// Rewrites the shell commands in Keylight's rules that call an older helper so they call `bin`.
+/// Rewrites the shell commands in nuphy-config's rules that call an older helper so they call `bin`.
 /// Returns how many commands changed.
 pub fn repoint(bin: &str) -> Result<usize, String> {
     repoint_at(&path(), bin)
@@ -128,7 +128,7 @@ pub(crate) fn repoint_at(path: &Path, bin: &str) -> Result<usize, String> {
     Ok(count)
 }
 
-/// Keylight's three rules, calling `bin`. In a `to` array Karabiner holds only the LAST event
+/// nuphy-config's three rules, calling `bin`. In a `to` array Karabiner holds only the LAST event
 /// while the key is down, so the shell command must come before the held modifier.
 fn keylight_rules(bin: &str) -> [Value; 3] {
     let q = quote(bin);
@@ -212,15 +212,15 @@ fn ensure_bt_device(profile: &mut serde_json::Map<String, Value>) -> Result<bool
     Ok(!present)
 }
 
-/// What an older Keylight-style shell command should become with `bin`, or None if it isn't one.
-/// Recognises `<nuphyctl|keylight> hyper on|off|caps-toggle` and a bare `.../caps-toggle` helper.
+/// What an older nuphy-config-style shell command should become with `bin`, or None if it isn't one.
+/// Recognises `<nuphyctl|keylight|nuphy-config> hyper on|off|caps-toggle` and a bare `.../caps-toggle` helper.
 fn repointed(cmd: &str, bin: &str) -> Option<String> {
     let (program, rest) = first_word(cmd.trim())?;
     let name = program.rsplit('/').next().unwrap_or(&program).to_ascii_lowercase();
     let args = rest.split_whitespace().collect::<Vec<_>>().join(" ");
     let action = match (name.as_str(), args.as_str()) {
         ("caps-toggle", "") => "caps-toggle",
-        ("nuphyctl" | "keylight", "hyper on" | "hyper off" | "caps-toggle") => &args,
+        ("nuphyctl" | "keylight" | "nuphy-config", "hyper on" | "hyper off" | "caps-toggle") => &args,
         _ => return None,
     };
     Some(format!("{} {action}", quote(bin)))
@@ -317,20 +317,44 @@ fn read(path: &Path) -> Result<Value, String> {
 
 /// Writes pretty JSON through a temp file and a rename, so Karabiner never reads half a file.
 /// Follows a symlinked karabiner.json (dotfiles) to its target, and the first time copies the
-/// original to `karabiner.json.keylight-backup`.
+/// original to `karabiner.json.nuphy-config-backup`.
 fn write(path: &Path, config: &Value) -> Result<(), String> {
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("karabiner.json");
-    let backup = path.with_file_name(format!("{name}.keylight-backup"));
+    let backup = path.with_file_name(format!("{name}.nuphy-config-backup"));
     if !backup.exists() && path.exists() {
         fs::copy(&path, &backup).map_err(|e| format!("backing up karabiner.json: {e}"))?;
     }
     let mut text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
     text.push('\n');
-    let tmp = path.with_file_name(format!("{name}.keylight-tmp"));
+    let tmp = path.with_file_name(format!("{name}.nuphy-config-tmp"));
     fs::write(&tmp, text).map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         e.to_string()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NEW_BIN: &str = "/Applications/nuphy-config.app/Contents/MacOS/nuphy-config";
+
+    #[test]
+    fn rules_installed_by_upstream_keylight_are_repointed_at_this_app() {
+        let old = "'/Applications/Keylight.app/Contents/MacOS/keylight' hyper on";
+        assert_eq!(repointed(old, NEW_BIN).as_deref(), Some("'/Applications/nuphy-config.app/Contents/MacOS/nuphy-config' hyper on"));
+    }
+
+    #[test]
+    fn rules_from_another_nuphy_config_copy_are_repointed_too() {
+        let other = "'/Users/someone/Downloads/nuphy-config.app/Contents/MacOS/nuphy-config' caps-toggle";
+        assert_eq!(repointed(other, NEW_BIN).as_deref(), Some("'/Applications/nuphy-config.app/Contents/MacOS/nuphy-config' caps-toggle"));
+    }
+
+    #[test]
+    fn unrelated_shell_commands_are_left_alone() {
+        assert_eq!(repointed("open -a Safari", NEW_BIN), None);
+    }
 }
