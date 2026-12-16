@@ -551,8 +551,10 @@ impl Engine {
             if board.effect_mode(mode).is_none() {
                 mode = 6;
             }
-            let [r, g, bl] = rgb(b.get("color"), [255, 170, 110]);
             let rainbow = b.get("rgb").and_then(Value::as_bool).unwrap_or(true) || (16..=20).contains(&mode);
+            // In rainbow mode the firmware sweeps the hue of this colour and keeps its saturation and
+            // value, so a pale colour makes a pastel rainbow and black a dark one: send full red.
+            let [r, g, bl] = if rainbow { [255, 0, 0] } else { rgb(b.get("color"), [255, 170, 110]) };
             let dir = (int(b.get("direction"), 0) & 1) as u8;
             let wire = board.effect_mode(mode).unwrap_or(6);
             return Main::Firmware(vec![wire, level, speed, dir, rainbow as u8, 0, r, g, bl], None);
@@ -1525,6 +1527,27 @@ mod tests {
         assert_eq!(lights(&e.plan(Instant::now()))[0].1[0], 18);
         base(&mut e, json!({ "name": "effect", "mode": 18 })); // Identify: not on Halo
         assert_eq!(lights(&e.plan(Instant::now()))[0].1[0], 6);
+    }
+
+    #[test]
+    fn rainbow_effects_send_a_saturated_colour() {
+        // The firmware sweeps the hue of bytes 6-8 and keeps their saturation and value: a real Air75 V3
+        // (1.0.17.6) showed a pastel rainbow from the default peach and went dark from black.
+        let mut e = engine();
+        plug(&mut e, 0x1028, "1.0.17.6");
+        for theme in [
+            json!({ "name": "effect", "mode": 6 }),
+            json!({ "name": "effect", "mode": 6, "rgb": true, "color": [0, 0, 0] }),
+            json!({ "name": "effect", "mode": 4, "rgb": true, "color": [255, 170, 110] }),
+            json!({ "name": "effect", "mode": 16, "rgb": false, "color": [20, 20, 20] }), // Ribbon is always RGB
+        ] {
+            base(&mut e, theme.clone());
+            let light = lights(&e.plan(Instant::now()))[0].1.clone();
+            assert_eq!(light[4], 1, "{theme}: rainbow");
+            assert_eq!(light[6..9], [255, 0, 0], "{theme}: a full-strength colour");
+        }
+        base(&mut e, json!({ "name": "effect", "mode": 6, "rgb": false, "color": [255, 170, 110] }));
+        assert_eq!(lights(&e.plan(Instant::now()))[0].1[6..9], [255, 170, 110], "one colour is sent as chosen");
     }
 
     #[test]

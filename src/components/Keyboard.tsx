@@ -1,3 +1,4 @@
+import { SPIN_CENTER, type Effect } from '../lib/effects'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode, type SVGProps } from 'react'
 import { glow, type RGB } from '../lib/color'
@@ -28,7 +29,7 @@ function rails(b: Board): { side: 'left' | 'right'; top: number; rows: number; l
 export type SideView = { mode: number; brightness: number; speed: number; color: RGB }
 
 /** A hint of the keyboard's own animation; the real thing runs on the keyboard. */
-export type Motion = { look: 'wave' | 'rise' | 'breathe' | 'twinkle' | 'flash' | 'reactive'; seconds: number; reverse?: boolean }
+export type Motion = { look: Effect['look']; seconds: number; reverse?: boolean }
 
 type Props = {
   /** One colour per key LED. */
@@ -298,7 +299,20 @@ function rounded(points: [number, number][], r: number) {
 
 /** Where in an animation cycle each key sits, for the CSS that hints at keyboard effects. */
 function keyPhase(k: Key, b: Board) {
-  return { '--x': (k.x + k.w / 2) / b.width, '--y': k.y / Math.max(1, b.height - 1), '--r': ((k.led * 37) % 23) / 23 } as React.CSSProperties
+  const x = (k.x + k.w / 2) / b.width
+  const y = k.y / Math.max(1, b.height - 1)
+  const turn = (cx: number, cy: number) => (Math.atan2(y - cy, x - cx) / (2 * Math.PI) + 1) % 1
+  return {
+    '--x': x,
+    '--y': y,
+    '--r': ((k.led * 37) % 23) / 23,
+    // From the middle out, round the spin point, and along the diagonal from the top left.
+    '--c': Math.abs(x - 0.5) * 2,
+    '--a': turn(SPIN_CENTER[0], SPIN_CENTER[1]),
+    // Diagonal: the left half turns clockwise round its own middle, the right half the other way.
+    '--t': x < 0.5 ? turn(0.25, 0.5) : 1 - turn(0.75, 0.5),
+    '--s': (k.x + k.w / 2 + k.y) / (b.width + b.height),
+  } as React.CSSProperties
 }
 
 /** A thumbnail of a set of LEDs, for lists and the preset gallery. */

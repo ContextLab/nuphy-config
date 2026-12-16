@@ -632,6 +632,64 @@ p {
   animation-delay: calc(var(--r) * var(--anim) * -1);
 }
 
+.kb.anim-sweep .bloom,
+.kb.anim-sweep .tint {
+  animation-name: pulse;
+  animation-delay: calc(var(--s) * var(--anim) * -1);
+}
+
+/* Galaxy and Spout: waves from the middle out to both edges. */
+.kb.anim-center .bloom,
+.kb.anim-center .tint {
+  animation-name: pulse;
+  animation-delay: calc(var(--c) * var(--anim) * 0.8);
+}
+
+/* Rotation and Windmill spin round a point just above and right of the middle. */
+.kb.anim-swirl .bloom,
+.kb.anim-swirl .tint {
+  animation-name: pulse;
+  animation-delay: calc(var(--a) * var(--anim) * -1);
+}
+
+.kb.anim-swirl.reverse .bloom,
+.kb.anim-swirl.reverse .tint {
+  animation-delay: calc((1 - var(--a)) * var(--anim) * -1);
+}
+
+.kb.anim-twin-swirl .bloom,
+.kb.anim-twin-swirl .tint {
+  animation-name: pulse;
+  animation-delay: calc(var(--t) * var(--anim) * -1);
+}
+
+/* Flower: everything lit, scattered keys flicker about twice a second. */
+.kb.anim-twinkle .bloom,
+.kb.anim-twinkle .tint {
+  animation-duration: 0.5s;
+}
+
+/* Rain: dark, with drops that light up and fade out slowly. */
+.kb.anim-drops .bloom,
+.kb.anim-drops .tint {
+  animation-name: drop;
+  animation-duration: calc(var(--anim) * 3);
+  animation-timing-function: linear;
+  animation-delay: calc(var(--r) * var(--anim) * -3);
+}
+
+@keyframes drop {
+  0%, 100% {
+    fill-opacity: 0.04;
+  }
+  4% {
+    fill-opacity: 1;
+  }
+  40% {
+    fill-opacity: 0.04;
+  }
+}
+
 /* Ray: the whole board pulses quickly. */
 .kb.anim-flash .bloom,
 .kb.anim-flash .tint {

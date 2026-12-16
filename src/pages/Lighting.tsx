@@ -141,7 +141,7 @@ export function LightingPage({ ctx }: { ctx: Ctx }) {
 
       {base.name === 'effect' && fx && (
         <>
-          <Row title="Effect" aside={<span className="row-note">runs on the keyboard</span>}>
+          <Row title="Effect" aside={<span className="row-note">runs on the keyboard, which picks its colours</span>}>
             <div className="chips">
               {effects.map((e) => (
                 <button key={e.mode} className={`chip${e.mode === fx.mode ? ' on' : ''}`} onClick={() => apply({ ...base, mode: e.mode })}>
