@@ -3,8 +3,9 @@ import type { Ctx } from '../App'
 import { Keyboard } from '../components/Keyboard'
 import { Page } from '../components/Page'
 import { Row, Slider, Toggle } from '../components/controls'
-import { listen } from '@tauri-apps/api/event'
-import { autostart, checkForUpdate, daemon, installUpdate, isNative, pendingBoard, updateStatus, type Sleep, type UpdateStatus } from '../lib/api'
+import { autostart, daemon, isNative, openReleases, pendingBoard, type Sleep } from '../lib/api'
+import { isNewer, latestRelease, type Release } from '../lib/release'
+import { getVersion } from '@tauri-apps/api/app'
 import { Segmented } from '../components/controls'
 
 type Func = { stabilization: number; disable_win: boolean; disable_alt_f4: boolean; disable_alt_tab: boolean }
@@ -255,63 +256,44 @@ function CopyDiagnostics() {
   )
 }
 
-/** Keylight's own version. The launch check (once a day) runs in the app; this row can check again and install. */
+/** The app's version, and an opt-in check against our GitHub releases. Nothing runs until the button is clicked. */
 function Updates() {
-  const [status, setStatus] = useState<UpdateStatus | null>(null)
-  const [busy, setBusy] = useState<'checking' | 'installing' | null>(null)
-  const [result, setResult] = useState<'latest' | 'failed' | null>(null)
+  const [version, setVersion] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [found, setFound] = useState<Release | null>(null)
   useEffect(() => {
     if (!isNative) return
-    updateStatus().then(setStatus).catch(() => {})
-    const off = listen<UpdateStatus>('update', (e) => setStatus(e.payload))
-    return () => void off.then((f) => f())
+    getVersion().then(setVersion).catch(() => {})
   }, [])
-  if (!status) return null
+  if (!version) return null
 
   const check = () => {
-    setBusy('checking')
-    setResult(null)
-    checkForUpdate()
-      .then((s) => {
-        setStatus(s)
-        setResult(s.available ? null : 'latest')
-      })
-      .catch(() => setResult('failed'))
-      .finally(() => setBusy(null))
+    setBusy(true)
+    latestRelease()
+      .then(setFound)
+      .finally(() => setBusy(false))
   }
-  const install = () => {
-    setBusy('installing')
-    setResult(null)
-    installUpdate()
-      .catch(() => setResult('failed'))
-      .finally(() => setBusy(null))
-  }
-
-  const { version, available } = status
-  const text = available
-    ? busy === 'installing'
-      ? `Downloading ${available}. Keylight restarts by itself when it's done.`
-      : result === 'failed'
-        ? `The download didn't finish. Try again in a bit.`
-        : `Keylight ${available} is out. You have ${version}.`
-    : result === 'failed'
-      ? `Couldn't reach GitHub. Try again in a bit.`
-      : result === 'latest'
+  const newer = found && 'tag' in found && isNewer(found.tag, version) ? found.tag : null
+  const text = newer
+    ? `nuphy-config ${newer} is out. You have ${version}. Download it from the releases page.`
+    : found && 'error' in found
+      ? `Couldn't check for updates (${found.error}). Try again in a bit.`
+      : found
         ? `${version} is the latest version.`
-        : `You have ${version}. Keylight looks for a new version once a day when it opens.`
+        : `You have ${version}. nuphy-config only checks for a new version when you ask.`
 
   return (
     <Row
       icon="update"
       title="Updates"
       aside={
-        available ? (
-          <button className="button small primary" disabled={busy !== null} onClick={install}>
-            {busy === 'installing' ? 'Installing…' : 'Install and restart'}
+        newer ? (
+          <button className="button small primary" onClick={() => void openReleases()}>
+            Download page
           </button>
         ) : (
-          <button className="button small" disabled={busy !== null} onClick={check}>
-            {busy === 'checking' ? 'Checking…' : 'Check for updates'}
+          <button className="button small" disabled={busy} onClick={check}>
+            {busy ? 'Checking…' : 'Check for updates'}
           </button>
         )
       }

@@ -12,7 +12,6 @@ mod layout;
 #[cfg(test)]
 mod mockboard;
 mod server;
-mod update;
 
 use engine::{Engine, Shared};
 use serde_json::{json, Value};
@@ -122,6 +121,12 @@ fn open_karabiner() -> Result<(), String> {
     Command::new("open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Opens our releases page in the browser. The only update path: nothing is downloaded by the app.
+#[tauri::command]
+fn open_releases() -> Result<(), String> {
+    Command::new("open").arg("https://github.com/ContextLab/nuphy-config/releases/latest").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn autostart(app: AppHandle, on: Option<bool>) -> Result<bool, String> {
     let launcher = app.autolaunch();
@@ -141,8 +146,8 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// The menu bar menu: quick themes without opening the window, and a new version when there is one.
-fn tray_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
+/// The menu bar menu: quick themes without opening the window.
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let menu = Menu::with_items(
         app,
@@ -157,23 +162,12 @@ fn tray_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri:
             &PredefinedMenuItem::separator(app)?,
         ],
     )?;
-    if let Some(version) = update {
-        menu.append(&item("update", &format!("Update to {version} and restart"))?)?;
-    }
     menu.append(&item("quit", "Quit Keylight")?)?;
     Ok(menu)
 }
 
-/// Rebuilds the menu bar menu, with or without the update item.
-pub(crate) fn set_tray_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<()> {
-    if let Some(tray) = app.tray_by_id("keylight") {
-        tray.set_menu(Some(tray_menu(app, update)?))?;
-    }
-    Ok(())
-}
-
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = tray_menu(app, None)?;
+    let menu = tray_menu(app)?;
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
     TrayIconBuilder::with_id("keylight")
         .icon(icon)
@@ -185,15 +179,6 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             let msg = match event.id().as_ref() {
                 "open" => return show_main(app),
                 "quit" => return app.exit(0),
-                "update" => {
-                    let app = app.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Err(e) = update::install(app).await {
-                            eprintln!("update: {e}");
-                        }
-                    });
-                    return;
-                }
                 "theme:warm" => json!({ "op": "base", "name": "solid", "color": [255, 170, 110], "level": 100 }),
                 "theme:stripes" => json!({ "op": "base", "name": "stripes", "level": 100 }),
                 "theme:rainbow" => json!({ "op": "base", "name": "rainbow", "level": 100 }),
@@ -241,16 +226,13 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState { engine })
-        .manage(update::Pending::default())
         .setup(move |app| {
             tray(app.handle())?;
             // A menu bar utility should be there after a restart; it can be turned off in Device.
             if first_run {
                 let _ = app.autolaunch().enable();
             }
-            update::on_launch(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -260,7 +242,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![daemon, karabiner_rules, karabiner_set, karabiner_install, open_karabiner, autostart, update::update_status, update::update_check, update::update_install])
+        .invoke_handler(tauri::generate_handler![daemon, karabiner_rules, karabiner_set, karabiner_install, open_karabiner, autostart, open_releases])
         .build(tauri::generate_context!())
         .expect("error while building Keylight")
         .run(|app, event| {
