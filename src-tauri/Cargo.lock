@@ -1706,6 +1706,7 @@ name = "keylight"
 version = "0.4.1"
 dependencies = [
  "hidapi",
+ "libc",
  "plist",
  "serde_json",
  "tauri",
