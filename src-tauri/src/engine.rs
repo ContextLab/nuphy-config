@@ -1311,6 +1311,16 @@ impl Table {
         if !inside {
             return Err(format!("offset {offset} isn't an entry inside one half of the {}-byte {} table", self.total, self.name));
         }
+        // Tap Dance outputs (tap, double tap, hold) and the TGL key are key words: the same block as key_set.
+        // SOCD keeps only one byte of its code, so it can't hold a 0x7Exx word.
+        let words = match self.name {
+            "tapdance" => 3,
+            "tgl" => 1,
+            _ => 0,
+        };
+        if let Some(w) = bytes.chunks(2).take(words).map(|c| (c[0] as u16) << 8 | c[1] as u16).find(|w| BLOCKED_WORDS.contains(w)) {
+            return Err(format!("{w:#06x} is blocked: it can reset the board or stop it typing"));
+        }
         // A partner past slot 31 would have the firmware read beyond the half.
         if self.name == "socd" && (bytes[2] as usize >= SLOTS || bytes[3] > 1) {
             return Err("an SOCD entry needs a partner slot 0-31 and a priority of 0 or 1".into());
@@ -2009,5 +2019,25 @@ mod tests {
         let s = e.state();
         assert_eq!(s["unstable"], json!(false));
         assert!(s["keylight_running"].is_boolean());
+    }
+
+    #[test]
+    fn tap_dance_and_toggle_entries_cant_hold_blocked_words() {
+        let td = Table::named("tapdance").unwrap();
+        // Reset on tap, then Boot on double tap, then Debug on hold; the delay word is not a key.
+        assert!(td.check(0, &[0x7E, 0x13, 0, 4, 0, 4, 0, 200]).unwrap_err().contains("blocked"));
+        assert!(td.check(0, &[0, 4, 0x7E, 0x00, 0, 4, 0, 200]).unwrap_err().contains("blocked"));
+        assert!(td.check(0, &[0, 4, 0, 4, 0x7E, 0x27, 0, 200]).unwrap_err().contains("blocked"));
+        assert!(td.check(0, &[0, 4, 0, 5, 0, 6, 0x7E, 0x00]).is_ok(), "the delay is milliseconds, not a key word");
+        let tgl = Table::named("tgl").unwrap();
+        assert!(tgl.check(0, &[0x7E, 0x13]).unwrap_err().contains("blocked"));
+        assert!(tgl.check(0, &[0, 4]).is_ok());
+    }
+
+    #[test]
+    fn advanced_write_refuses_a_blocked_word_before_touching_the_keyboard() {
+        let mut e = engine();
+        let err = e.handle(&json!({ "op": "advanced_write", "table": "tapdance", "offset": 0, "bytes": [0x7E, 0x13, 0, 4, 0, 4, 0, 200] })).unwrap_err();
+        assert!(err.contains("blocked"), "{err}");
     }
 }

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isBlocked, resetWrites } from '../lib/blocked'
 import type { Ctx } from '../App'
 import { Keyboard } from '../components/Keyboard'
 import { Page, Tip } from '../components/Page'
@@ -203,11 +204,10 @@ export function KeymapPage({
     try {
       if (!backup) setBackup(await backupOnce())
       const old: number[] = []
-      for (let i = 0; i < live.keys.length; i++) {
-        if (live.keys[i] !== live.defaults[i]) {
-          await daemon({ op: 'key_set', layer, index: i, word: live.defaults[i] })
-          if (advancedOf(live.keys[i])) old.push(live.keys[i])
-        }
+      // Stock Fn layers hold Reset and Debug, which the backend refuses: those keys keep what they have.
+      for (const { index, word } of resetWrites(live.keys, live.defaults)) {
+        await daemon({ op: 'key_set', layer, index, word })
+        if (advancedOf(live.keys[index])) old.push(live.keys[index])
       }
       if (old.length) await tidy(old)
       await load(layer)
@@ -348,7 +348,7 @@ export function KeymapPage({
                 </p>
               </div>
               <div className="row-actions">
-                {original !== null && original !== current && (
+                {original !== null && original !== current && !isBlocked(original) && (
                   <button className="button" disabled={!editable || busy} onClick={() => write(original)}>
                     Reset to stock
                   </button>
