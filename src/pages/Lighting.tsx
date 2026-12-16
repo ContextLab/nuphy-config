@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Ctx } from '../App'
 import { Keyboard, type Motion } from '../components/Keyboard'
 import { Page, Tip } from '../components/Page'
@@ -5,7 +6,7 @@ import { Row, Segmented, Slider, Swatches } from '../components/controls'
 import type { Base } from '../lib/api'
 import { colorName, css, fromHex, hex, isOff, STRIPES, type RGB } from '../lib/color'
 import { compose, ownsKeys } from '../lib/compose'
-import { EFFECTS, effect, FIRMWARE_SHAPES } from '../lib/effects'
+import { EFFECTS, effect, effectFrame, FIRMWARE_SHAPES } from '../lib/effects'
 import { keyName } from '../lib/layout'
 import { useThrottle } from '../lib/useDaemon'
 import { useLayout } from '../lib/useLayout'
@@ -57,6 +58,16 @@ export function LightingPage({ ctx }: { ctx: Ctx }) {
       : base.name === 'shape' && !state.hyper
         ? { look: 'breathe', seconds: 1.8 + (base.speed ?? 2) * 0.9 }
         : undefined
+  // Effects whose whole board changes colour need a clock; the rest of the motion is CSS.
+  const cycling = !!fx && fx.colors === 'board' && base.rgb !== false && !state.hyper
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    if (!cycling) return
+    const start = performance.now()
+    const id = setInterval(() => setSeconds((performance.now() - start) / 1000), 100)
+    return () => clearInterval(id)
+  }, [cycling])
+  const frame = fx && !state.hyper ? effectFrame(fx, base, board, seconds) : state.frame
   const hiddenShapes = ownsKeys(base) ? state.layers.filter((l) => l.visible).length : 0
   // Halo has no Identify effect (src-tauri/src/boards.rs `effect_mode`). Boards without a function row have five rows.
   const effects = board.family === 'halo' ? EFFECTS.filter((e) => e.mode !== 18) : EFFECTS
@@ -69,7 +80,7 @@ export function LightingPage({ ctx }: { ctx: Ctx }) {
       state={state}
       board={
         <Keyboard
-          frame={state.frame}
+          frame={frame}
           side={state.side}
           motion={motion}
           tip={(k) => {

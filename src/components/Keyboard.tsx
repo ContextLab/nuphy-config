@@ -28,7 +28,7 @@ function rails(b: Board): { side: 'left' | 'right'; top: number; rows: number; l
 export type SideView = { mode: number; brightness: number; speed: number; color: RGB }
 
 /** A hint of the keyboard's own animation; the real thing runs on the keyboard. */
-export type Motion = { look: 'wave' | 'rise' | 'breathe' | 'twinkle'; seconds: number; reverse?: boolean }
+export type Motion = { look: 'wave' | 'rise' | 'breathe' | 'twinkle' | 'flash' | 'reactive'; seconds: number; reverse?: boolean }
 
 type Props = {
   /** One colour per key LED. */

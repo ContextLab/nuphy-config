@@ -632,6 +632,31 @@ p {
   animation-delay: calc(var(--r) * var(--anim) * -1);
 }
 
+/* Ray: the whole board pulses quickly. */
+.kb.anim-flash .bloom,
+.kb.anim-flash .tint {
+  animation-name: pulse;
+  animation-duration: calc(var(--anim) / 3);
+}
+
+/* Ripple lights keys as they're pressed: dark, with a key here and there flaring up. */
+.kb.anim-reactive .bloom,
+.kb.anim-reactive .tint {
+  animation-name: keypress;
+  animation-duration: calc(var(--anim) * 2.5);
+  animation-timing-function: ease-out;
+  animation-delay: calc(var(--r) * var(--anim) * -2.5);
+}
+
+@keyframes keypress {
+  0%, 82%, 100% {
+    fill-opacity: 0.06;
+  }
+  86% {
+    fill-opacity: 1;
+  }
+}
+
 @keyframes pulse {
   0%,
   100% {
