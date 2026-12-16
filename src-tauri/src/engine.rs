@@ -1078,10 +1078,7 @@ impl Engine {
     /// Writes a whole macro block (the app lays it out; see docs/KEYMAP.md).
     fn macro_write(&mut self, msg: &Value) -> Result<Value, String> {
         let os = int(msg.get("os"), self.mode as i64).clamp(0, 1) as usize;
-        let bytes: Vec<u8> = msg.get("bytes").and_then(Value::as_array).map(|a| a.iter().map(|v| v.as_u64().unwrap_or(0) as u8).collect()).unwrap_or_default();
-        if bytes.len() != hid::MACRO_BYTES {
-            return Err(format!("macro block must be {} bytes", hid::MACRO_BYTES));
-        }
+        let bytes = macro_bytes(msg)?;
         self.require_supported("Macros")?;
         self.with_kb(|kb, _| kb.set(hid::SET_MACRO, os * hid::MACRO_BYTES, &bytes, 0))?;
         self.writes += 1;
@@ -1314,9 +1311,16 @@ impl Table {
 /// Matrix positions of the knob: pressed (row 3, col 12), turned left, turned right.
 const KNOB_INDICES: [usize; 3] = [60, 96, 97];
 
-/// Refuses advanced-key words the keyboard can't use: slots past 31 (the firmware's bounds check
+/// Key words no key may hold: Boot (waits for a firmware flash), Reset (may wipe the board) and the
+/// factory Debug function (see src/lib/keycodes.ts). Refused here so no UI or socket client can send them.
+const BLOCKED_WORDS: [u16; 3] = [0x7E00, 0x7E13, 0x7E27];
+
+/// Refuses blocked words, and advanced-key words the keyboard can't use: slots past 31 (the firmware's bounds check
 /// is off by one), ids NuPhy never assigns, and any advanced key on the knob.
 fn check_key_word(index: usize, word: u16) -> Result<(), String> {
+    if BLOCKED_WORDS.contains(&word) {
+        return Err(format!("{word:#06x} is blocked: it can reset the board or stop it typing"));
+    }
     if word >> 8 != 0x7F {
         return Ok(());
     }
@@ -1338,6 +1342,15 @@ fn parse_leds(v: &Value) -> Leds {
 
 fn leds_json(leds: &Leds) -> Value {
     Value::Object(leds.iter().map(|(l, c)| (l.to_string(), json!(c))).collect())
+}
+
+/// The macro block from a `macro_write` message: exactly MACRO_BYTES whole numbers 0-255, or an error.
+fn macro_bytes(msg: &Value) -> Result<Vec<u8>, String> {
+    let items = msg.get("bytes").and_then(Value::as_array).ok_or("macro_write needs a bytes array")?;
+    if items.len() != hid::MACRO_BYTES {
+        return Err(format!("macro block must be {} bytes", hid::MACRO_BYTES));
+    }
+    items.iter().enumerate().map(|(i, v)| v.as_u64().filter(|b| *b <= 0xFF).map(|b| b as u8).ok_or(format!("macro byte {i} isn't 0-255: {v}"))).collect()
 }
 
 #[cfg(test)]
@@ -1918,5 +1931,33 @@ mod tests {
             assert!(check_key_word(knob, 0x00A9).is_ok());
         }
         assert!(check_key_word(1, 0x7704).is_ok(), "macros are fine");
+    }
+
+    #[test]
+    fn boot_reset_and_debug_key_words_are_blocked() {
+        for word in [0x7E00u16, 0x7E13, 0x7E27] {
+            let err = check_key_word(0, word).unwrap_err();
+            assert!(err.contains("blocked"), "{word:#06x}: {err}");
+        }
+        assert!(check_key_word(0, 0x0004).is_ok());
+    }
+
+    #[test]
+    fn key_set_refuses_boot_before_touching_the_keyboard() {
+        let mut e = engine();
+        let err = e.handle(&json!({ "op": "key_set", "layer": 0, "index": 0, "word": 0x7E00 })).unwrap_err();
+        assert!(err.contains("blocked"), "{err}");
+    }
+
+    #[test]
+    fn macro_bytes_must_be_whole_bytes_and_the_right_length() {
+        let ok = json!({ "bytes": vec![0; hid::MACRO_BYTES] });
+        assert_eq!(macro_bytes(&ok).unwrap().len(), hid::MACRO_BYTES);
+        for bad in [json!(256), json!(-1), json!("a"), json!(1.5)] {
+            let mut v = vec![json!(0); hid::MACRO_BYTES];
+            v[7] = bad.clone();
+            assert!(macro_bytes(&json!({ "bytes": v })).is_err(), "{bad} was accepted");
+        }
+        assert!(macro_bytes(&json!({ "bytes": vec![0; hid::MACRO_BYTES - 1] })).is_err());
     }
 }
