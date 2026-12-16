@@ -208,7 +208,6 @@ fn state_path() -> PathBuf {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let first_run = !data_dir().join("state.json").exists() && !home().join(".local/state/nuphy/state.json").exists();
     let engine: Shared = Arc::new(Mutex::new(Engine::new(state_path())));
     engine.lock().unwrap().flush();
     server::serve(engine.clone());
@@ -229,10 +228,7 @@ pub fn run() {
         .manage(AppState { engine })
         .setup(move |app| {
             tray(app.handle())?;
-            // A menu bar utility should be there after a restart; it can be turned off in Device.
-            if first_run {
-                let _ = app.autolaunch().enable();
-            }
+            // Open at login stays off until the user turns it on in Device.
             Ok(())
         })
         .on_window_event(|window, event| {
