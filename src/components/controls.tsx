@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { css, fromHex, hex, PALETTE, same, type RGB } from '../lib/color'
+import { parseColor } from '../lib/parseColor'
 
 const pill = { type: 'spring', stiffness: 500, damping: 38 } as const
 
@@ -65,7 +66,45 @@ export function Swatches({ value, onChange, allowNone, palette = PALETTE }: { va
       <label className={`swatch custom${custom ? ' on' : ''}`} title="Custom colour" style={custom ? ({ '--c': css(value!) } as React.CSSProperties) : undefined}>
         <input type="color" value={value ? hex(value) : '#ffffff'} onChange={(e) => onChange(fromHex(e.target.value))} />
       </label>
+      <ColorText value={value} onChange={onChange} />
     </div>
+  )
+}
+
+/** The colour as text: shows hex, takes hex or RGB (`parseColor`), applied on Enter or leaving the field. */
+function ColorText({ value, onChange }: { value: RGB | null; onChange: (c: RGB) => void }) {
+  const shown = value ? hex(value) : ''
+  const [text, setText] = useState(shown)
+  const [bad, setBad] = useState(false)
+  useEffect(() => {
+    setText(shown)
+    setBad(false)
+  }, [shown])
+  const apply = () => {
+    if (text.trim() === '' || text.trim().toLowerCase() === shown) return setText(shown)
+    const c = parseColor(text)
+    setBad(!c)
+    if (c) onChange(c)
+  }
+  return (
+    <input
+      className={`field color-text${bad ? " bad" : ""}`}
+      value={text}
+      placeholder="#9600ff or 150, 0, 255"
+      aria-label="Colour as hex or RGB"
+      aria-invalid={bad}
+      title={bad ? 'Type hex (#9600ff) or RGB (150, 0, 255)' : 'Hex or RGB'}
+      spellCheck={false}
+      onChange={(e) => {
+        setText(e.target.value)
+        setBad(false)
+      }}
+      onBlur={apply}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') apply()
+        if (e.key === 'Escape') setText(shown)
+      }}
+    />
   )
 }
 

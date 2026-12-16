@@ -2451,3 +2451,17 @@ html.native .brand {
 .shape-colours {
   margin-bottom: 14px;
 }
+
+/* Typing a colour beside the swatches: hex or RGB. */
+.field.color-text {
+  width: 150px;
+  height: 26px;
+  margin-left: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.field.color-text.bad {
+  border-color: #e5484d;
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.18);
+}

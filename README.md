@@ -11,6 +11,7 @@ These come from Keylight:
 - **Lighting.** Solid colour, gradient, rainbow or one colour per row, plus the keyboard's 19 built-in effects and 8 built-in shapes, with speed, direction and brightness.
 - **Shapes.** Paint keys by hand, with a mirror mode, or start from a preset. Shapes are layers drawn on top of the theme, and each one can be hidden.
 - **Side lights.** Static, breathe, neon or off, in any colour.
+- **Colours.** Pick a swatch, use the macOS colour picker, or type hex (`#9600ff`) or RGB (`150, 0, 255`).
 - **Keymap.** Remap any key on any of the eight layers, four for Mac mode and four for Windows. The knob's left turn, right turn and press are keys too. The app backs up your whole keymap before the first change.
 - **Macros.** Record a macro by typing it, or build it key by key, for each of the 32 slots in Mac and Windows mode.
 - **Advanced keys.** SOCD pairs, Tap Dance (a tap, a double tap and a hold on one key) and Toggle.
