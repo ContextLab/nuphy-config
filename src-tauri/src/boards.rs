@@ -171,6 +171,11 @@ impl Board {
         self.leds.get(key).copied()
     }
 
+    /// LED index -> key id.
+    pub fn key(&self, led: u8) -> Option<&str> {
+        self.leds.iter().filter(|(_, l)| **l == led).map(|(k, _)| k.as_str()).min()
+    }
+
     /// LED range [start, end) of each row, for themes that paint by row. The last row runs to `key_leds`.
     pub fn row_ranges(&self) -> &[(u8, u8)] {
         &self.rows

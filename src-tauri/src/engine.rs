@@ -12,6 +12,7 @@
 
 use crate::boards::{self, Board, Checks, Matrix, Status, MAX_KEY_LEDS};
 use crate::hid::{self, Keyboard};
+use crate::profile::{self, Contents, Settings};
 use hidapi::HidApi;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -232,9 +233,27 @@ pub struct Engine {
     /// Off in tests, so nothing ever opens a real keyboard.
     hid: bool,
     tinycast_mtime: Option<SystemTime>,
+    /// Lighting and keyboard settings per model, by board id. The lighting of the one in use is in
+    /// `base`, `layers` and `side`, and goes back here when another model connects and on save.
+    profiles: BTreeMap<String, Profile>,
+    /// The profile in use: the last board connected.
+    current: Option<String>,
+    /// The last board whose keys and settings were saved, which a new model starts from.
+    latest_settings: Option<String>,
+    /// What the last connect did to the keyboard's own settings, for the Device page.
+    sync: Value,
     writes: u64,
     save: Save,
     path: PathBuf,
+}
+
+/// What the Mac keeps for one keyboard model.
+#[derive(Default)]
+struct Profile {
+    /// `Engine::light_json`.
+    light: Option<Value>,
+    /// Keys, macros and the rest. Boards nuphy-config only lights have none.
+    settings: Option<Settings>,
 }
 
 pub type Shared = Arc<Mutex<Engine>>;
@@ -279,6 +298,10 @@ impl Engine {
             original_light: BTreeMap::new(),
             hid,
             tinycast_mtime: None,
+            profiles: BTreeMap::new(),
+            current: None,
+            latest_settings: None,
+            sync: Value::Null,
             writes: 0,
             save: Save::new(),
             path,
@@ -293,6 +316,35 @@ impl Engine {
     fn load(&mut self) {
         let Ok(text) = std::fs::read_to_string(&self.path) else { return };
         let Ok(d) = serde_json::from_str::<Value>(&text) else { return };
+        self.set_light(&d);
+        if let Some(o) = d.get("hyper_style").and_then(Value::as_object) {
+            self.hyper_style.extend(o.clone());
+        }
+        if let Some(a) = d.get("extra_hyper").and_then(Value::as_array) {
+            self.extra_hyper = a.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+        }
+        let board = |k: &str| d.get(k).and_then(Value::as_str).filter(|id| boards::by_id(id).is_some()).map(String::from);
+        self.layout_override = board("layout_override");
+        self.last_layout = board("last_layout");
+        // Files from before profiles have one set of lighting: it belongs to the last board seen.
+        self.current = board("profile").or(self.last_layout.clone());
+        self.latest_settings = board("latest_settings");
+        if let Some(o) = d.get("profiles").and_then(Value::as_object) {
+            for (id, v) in o.iter().filter(|(id, _)| boards::by_id(id).is_some()) {
+                let light = v.get("light").filter(|l| l.is_object()).cloned();
+                self.profiles.insert(id.clone(), Profile { light, settings: v.get("settings").and_then(Settings::parse) });
+            }
+        }
+        let ids = |k: &str| d.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+        self.experimental = ids("experimental");
+        self.allowed = ids("connect");
+        if let Some(o) = d.get("original_light").and_then(Value::as_object) {
+            self.original_light = o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_array()?.iter().map(|b| b.as_u64().unwrap_or(0) as u8).collect()))).collect();
+        }
+    }
+
+    /// Takes the lighting (theme, shapes, side lights) from a profile or the top of the saved file.
+    fn set_light(&mut self, d: &Value) {
         if let Some(b) = d.get("base").and_then(Value::as_object) {
             self.base = b.clone();
         }
@@ -307,22 +359,79 @@ impl Engine {
             .into_iter()
             .map(|(name, leds)| Layer { visible: !hidden.contains(&name), leds: parse_leds(leds), name })
             .collect();
-        for (key, target) in [("side", &mut self.side), ("hyper_style", &mut self.hyper_style)] {
-            if let Some(o) = d.get(key).and_then(Value::as_object) {
-                target.extend(o.clone());
+        if let Some(o) = d.get("side").and_then(Value::as_object) {
+            self.side.extend(o.clone());
+        }
+    }
+
+    fn light_json(&self) -> Value {
+        json!({
+            "base": self.base,
+            "layers": self.layers.iter().map(|l| json!({ "name": l.name, "leds": leds_json(&l.leds) })).collect::<Vec<_>>(),
+            "hidden": self.layers.iter().filter(|l| !l.visible).map(|l| l.name.clone()).collect::<Vec<_>>(),
+            "side": self.side,
+        })
+    }
+
+    /// Switches the lighting to `board`'s profile. A model seen for the first time starts from the
+    /// last keyboard's, with shapes moved to the same keys.
+    fn use_profile(&mut self, board: &Board) {
+        if self.current.as_deref() == Some(board.id.as_str()) {
+            return;
+        }
+        let light = self.light_json();
+        let last = self.current.replace(board.id.clone());
+        if let Some(id) = &last {
+            self.profiles.entry(id.clone()).or_default().light = Some(light);
+        }
+        if let Some(light) = self.profiles.get(&board.id).and_then(|p| p.light.clone()) {
+            self.set_light(&light);
+        } else if let Some(from) = last.as_deref().and_then(boards::by_id) {
+            for l in &mut self.layers {
+                l.leds = l.leds.iter().filter_map(|(led, c)| Some((board.led(from.key(*led)?)?, *c))).collect();
             }
         }
-        if let Some(a) = d.get("extra_hyper").and_then(Value::as_array) {
-            self.extra_hyper = a.iter().filter_map(|v| v.as_str().map(String::from)).collect();
-        }
-        let board = |k: &str| d.get(k).and_then(Value::as_str).filter(|id| boards::by_id(id).is_some()).map(String::from);
-        self.layout_override = board("layout_override");
-        self.last_layout = board("last_layout");
-        let ids = |k: &str| d.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-        self.experimental = ids("experimental");
-        self.allowed = ids("connect");
-        if let Some(o) = d.get("original_light").and_then(Value::as_object) {
-            self.original_light = o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_array()?.iter().map(|b| b.as_u64().unwrap_or(0) as u8).collect()))).collect();
+        self.preview = None;
+        self.save();
+    }
+
+    /// Brings the keyboard's own settings (keys, macros, advanced keys, sleep, typing) in line with
+    /// its model's profile, writing only what differs, after a backup. A new model starts from the
+    /// last keyboard's profile. With no profile at all the keyboard is only read, and becomes the
+    /// first one, so nobody's remaps are lost by plugging in.
+    fn sync_settings(&mut self, kb: &impl Wire, board: &Board) -> Result<(), String> {
+        let have = profile::read(kb).map_err(|e| e.to_string())?;
+        let own = self.profiles.get(&board.id).and_then(|p| p.settings.clone());
+        let last = || self.latest_settings.as_ref().and_then(|id| self.profiles.get(id)).and_then(|p| p.settings.clone());
+        let same_model = own.is_some();
+        let (settings, changes) = match own.or_else(last) {
+            None => (Settings::of(&have), 0),
+            Some(s) => {
+                let want = s.on(&have, same_model);
+                let writes = profile::writes(&have, &want);
+                if !writes.is_empty() {
+                    self.save_backup(&have)?;
+                    for (cmd, offset, data, bank) in &writes {
+                        kb.set(*cmd, *offset, data, *bank).map_err(|e| e.to_string())?;
+                        self.writes += 1;
+                    }
+                }
+                (if same_model { s } else { Settings::of(&want) }, writes.len())
+            }
+        };
+        self.profiles.entry(board.id.clone()).or_default().settings = Some(settings);
+        self.latest_settings = Some(board.id.clone());
+        self.sync = json!({ "changes": changes });
+        self.save();
+        Ok(())
+    }
+
+    /// Records a change just made on the connected keyboard in its model's profile.
+    fn remember(&mut self, f: impl FnOnce(&mut Settings)) {
+        let settings = self.connected().and_then(|b| self.profiles.get_mut(&b.id)).and_then(|p| p.settings.as_mut());
+        if let Some(s) = settings {
+            f(s);
+            self.save();
         }
     }
 
@@ -380,11 +489,20 @@ impl Engine {
     }
 
     fn save(&self) {
+        let light = self.light_json();
+        let mut profiles: Map<String, Value> = self.profiles.iter().map(|(id, p)| (id.clone(), json!({ "light": p.light, "settings": p.settings.as_ref().map(Settings::json) }))).collect();
+        if let Some(id) = &self.current {
+            let p = profiles.entry(id.clone()).or_insert_with(|| json!({ "settings": null }));
+            p["light"] = light.clone();
+        }
         let d = json!({
-            "base": self.base,
-            "layers": self.layers.iter().map(|l| json!({ "name": l.name, "leds": leds_json(&l.leds) })).collect::<Vec<_>>(),
-            "hidden": self.layers.iter().filter(|l| !l.visible).map(|l| l.name.clone()).collect::<Vec<_>>(),
-            "side": self.side,
+            "base": light["base"],
+            "layers": light["layers"],
+            "hidden": light["hidden"],
+            "side": light["side"],
+            "profiles": profiles,
+            "profile": self.current,
+            "latest_settings": self.latest_settings,
             "hyper_style": self.hyper_style,
             "extra_hyper": self.extra_hyper,
             "layout_override": self.layout_override,
@@ -634,6 +752,14 @@ impl Engine {
                     self.device.insert("light_state".into(), json!(c.light_state));
                 }
                 self.pid = Some(kb.pid);
+                self.use_profile(board);
+                self.sync = Value::Null;
+                if board.status == Status::Supported {
+                    if let Err(e) = self.sync_settings(&kb, board) {
+                        eprintln!("nuphy-config: couldn't load the {} profile: {e}", board.name());
+                        self.sync = json!({ "error": e });
+                    }
+                }
                 self.kb = Some(kb);
                 self.sent.clear();
                 self.side_sent = None;
@@ -673,6 +799,19 @@ impl Engine {
         }
     }
 
+    /// Notices a keyboard that was unplugged (or replugged) while there was nothing to send, and
+    /// reconnects at once if it's back.
+    fn check_link(&mut self) {
+        let Some(kb) = self.kb.take() else { return };
+        match link_alive(&kb) {
+            Ok(()) => self.kb = Some(kb),
+            Err(e) => {
+                self.drop_kb(e);
+                self.flush();
+            }
+        }
+    }
+
     fn drop_kb(&mut self, e: hid::Error) {
         eprintln!("nuphy-config: keyboard connection lost: {e}");
         if let Some(b) = self.connected().filter(|b| b.status != Status::Supported) {
@@ -703,7 +842,7 @@ impl Engine {
     fn set_sleep(&mut self, msg: &Value) -> Result<(), String> {
         self.require_supported("Sleep settings")?;
         let kb = self.kb.as_ref().unwrap();
-        let r = (|| -> Result<(), hid::Error> {
+        let r = (|| -> Result<Vec<u8>, hid::Error> {
             let mut b = kb.get(hid::GET_SLEEP, 0, 4, 0)?;
             if let Some(en) = msg.get("enabled").and_then(Value::as_bool) {
                 b[0] = en as u8;
@@ -713,11 +852,13 @@ impl Engine {
                     b[i] = (v as i64).clamp(5, 127) as u8;
                 }
             }
-            kb.set(hid::SET_SLEEP, 0, &b, 0)
+            kb.set(hid::SET_SLEEP, 0, &b, 0)?;
+            Ok(b)
         })();
         match r {
-            Ok(()) => {
+            Ok(b) => {
                 self.writes += 1;
+                self.remember(|s| s.sleep = b);
                 self.read_sleep();
                 Ok(())
             }
@@ -846,6 +987,11 @@ impl Engine {
             plan.packets.push((hid::SET_LIGHT, 9, side_bytes(board, side).to_vec()));
             plan.side = Some(side);
         }
+        if main_changed && main == Main::Custom {
+            // The app dims per-key colours itself, so the board's own brightness has to be all the way
+            // up: an effect or the Fn keys may have left it low. The board saves it only if it changed.
+            light(&mut plan.packets, 1, &[100]);
+        }
         plan
     }
 
@@ -869,16 +1015,19 @@ impl Engine {
         if n % 120 == 0 {
             self.load_hyper_keys(false);
         }
+        if n % 8 == 0 {
+            self.check_link();
+        }
         if self.wants_flush(n) {
             self.flush();
         }
     }
 
-    /// Whether tick `n` flushes: every 5 s to retry connecting; for side lights that were rate-limited;
+    /// Whether tick `n` flushes: every 2 s to retry connecting; for side lights that were rate-limited;
     /// every tick while the board has a change it hasn't saved (`Save`); and every 10 s anyway.
     fn wants_flush(&self, n: u64) -> bool {
         if self.pid.is_none() {
-            return n % 20 == 0;
+            return n % 8 == 0;
         }
         (n % 4 == 0 && self.side_sent != Some(self.side_target())) || n % 40 == 0 || self.save.changed.is_some()
     }
@@ -1036,26 +1185,18 @@ impl Engine {
     /// before anything is changed.
     fn backup(&mut self) -> Result<Value, String> {
         self.require_supported("Keymap backups")?;
-        let (layers, macros, advanced) = self.with_kb(|kb, _| {
-            let mut layers = Vec::new();
-            for l in 0..8 {
-                layers.push(kb.get(hid::GET_KEYS, l * hid::LAYER_BYTES, hid::LAYER_BYTES, 0)?);
-            }
-            let mut macros = Vec::new();
-            for os in 0..2 {
-                macros.push(kb.get(hid::GET_MACRO, os * hid::MACRO_BYTES, hid::MACRO_BYTES, 0)?);
-            }
-            let mut advanced = Map::new();
-            for t in TABLES {
-                advanced.insert(t.name.into(), json!(kb.get(t.get, 0, t.total, 0)?));
-            }
-            Ok((layers, macros, advanced))
-        })?;
+        let c = self.with_kb(|kb, _| profile::read(kb))?;
+        self.save_backup(&c)
+    }
+
+    fn save_backup(&self, c: &Contents) -> Result<Value, String> {
+        let layers: Vec<Vec<u8>> = c.keys.chunks(profile::WORDS).map(|l| l.iter().flat_map(|w| w.to_be_bytes()).collect()).collect();
+        let advanced: Map<String, Value> = TABLES.iter().zip(&c.tables).map(|(t, b)| (t.name.into(), json!(b))).collect();
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let dir = crate::data_dir().join("backups");
+        let dir = self.path.parent().ok_or("no data folder")?.join("backups");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("keymap-{secs}.json"));
-        let d = json!({ "saved": secs, "device": self.device, "layers": layers, "macros": macros, "advanced": advanced });
+        let d = json!({ "saved": secs, "device": self.device, "layers": layers, "macros": c.macros, "advanced": advanced, "sleep": c.sleep, "func": c.func });
         std::fs::write(&path, d.to_string()).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path.display().to_string(), "saved": secs }))
     }
@@ -1071,8 +1212,12 @@ impl Engine {
         check_key_word(index as usize, word as u16)?;
         self.require_supported("Keymaps")?;
         let addr = layer as usize * hid::LAYER_BYTES + 2 * index as usize;
-        self.with_kb(|kb, _| kb.set(hid::SET_KEYS, addr, &[(word >> 8) as u8, word as u8], 0))?;
+        let was = self.with_kb(|kb, _| {
+            kb.set(hid::SET_KEYS, addr, &[(word >> 8) as u8, word as u8], 0)?;
+            kb.get(hid::GET_DEFAULT_KEYS, addr, 2, 0)
+        })?;
         self.writes += 1;
+        self.remember(|s| s.set_key(layer as usize, index as usize, word as u16, (was[0] as u16) << 8 | was[1] as u16));
         Ok(Value::Null)
     }
 
@@ -1091,6 +1236,7 @@ impl Engine {
         self.require_supported("Macros")?;
         self.with_kb(|kb, _| kb.set(hid::SET_MACRO, os * hid::MACRO_BYTES, &bytes, 0))?;
         self.writes += 1;
+        self.remember(|s| s.macros[os] = bytes);
         Ok(Value::Null)
     }
 
@@ -1131,6 +1277,10 @@ impl Engine {
         self.require_supported("Advanced keys")?;
         self.with_kb(|kb, _| kb.set(t.set, offset, &bytes, 0))?;
         self.writes += 1;
+        self.remember(|s| {
+            let n = TABLES.iter().position(|x| *x == t).expect("a table in TABLES");
+            s.tables[n][offset..offset + bytes.len()].copy_from_slice(&bytes);
+        });
         Ok(Value::Null)
     }
 
@@ -1150,6 +1300,8 @@ impl Engine {
         })?;
         if !patch.is_empty() {
             self.writes += 1;
+            let mode = (self.mode as usize).min(1);
+            self.remember(|s| s.func[mode] = b.clone());
         }
         Ok(json!({ "stabilization": b[0].max(1), "disable_win": b[1] != 0, "disable_alt_f4": b[2] != 0, "disable_alt_tab": b[3] != 0 }))
     }
@@ -1257,6 +1409,9 @@ impl Engine {
             "unstable": unstable(&self.drops, Instant::now()),
             // Upstream Keylight answers on its own socket: both apps would write to the board.
             "keylight_running": keylight_running(&crate::home().join("Library/Application Support/Keylight/keylight.sock")),
+            // The model whose profile is in use, and what loading it changed on the keyboard.
+            "profile": self.current,
+            "sync": self.sync,
             "os_mode": self.mode,
             "hyper": self.hyper,
             "hyper_keys": self.hyper_keys,
@@ -1279,8 +1434,8 @@ impl Engine {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Table {
     pub name: &'static str,
-    get: u8,
-    set: u8,
+    pub(crate) get: u8,
+    pub(crate) set: u8,
     /// Bytes in the whole table. The firmware doesn't bound reads, so never read past it.
     pub total: usize,
     pub entry: usize,
@@ -1339,6 +1494,13 @@ pub(crate) fn unstable(drops: &[Instant], now: Instant) -> bool {
     drops.iter().filter(|t| now.saturating_duration_since(**t) < Duration::from_secs(120)).count() >= 2
 }
 
+/// Whether the keyboard still answers: a read of its OS mode, tried twice in case one reply is lost.
+/// Reads don't restart the board's sleep timers (docs/PROTOCOL.md).
+fn link_alive(kb: &impl Wire) -> Result<(), hid::Error> {
+    let ask = || kb.get(hid::GET_BASE, 0, 8, 0);
+    ask().or_else(|_| ask()).map(|_| ())
+}
+
 /// True when something answers on `sock` (upstream Keylight's socket, when called from `state`).
 pub(crate) fn keylight_running(sock: &std::path::Path) -> bool {
     std::os::unix::net::UnixStream::connect(sock).is_ok()
@@ -1350,7 +1512,7 @@ const BLOCKED_WORDS: [u16; 3] = [0x7E00, 0x7E13, 0x7E27];
 
 /// Refuses blocked words, and advanced-key words the keyboard can't use: slots past 31 (the firmware's bounds check
 /// is off by one), ids NuPhy never assigns, and any advanced key on the knob.
-fn check_key_word(index: usize, word: u16) -> Result<(), String> {
+pub(crate) fn check_key_word(index: usize, word: u16) -> Result<(), String> {
     if BLOCKED_WORDS.contains(&word) {
         return Err(format!("{word:#06x} is blocked: it can reset the board or stop it typing"));
     }
@@ -1615,6 +1777,138 @@ mod tests {
         assert_eq!(e.side["speed"], json!(4));
         let side: Vec<_> = lights(&e.plan(Instant::now())).into_iter().filter(|(o, _)| *o == 9).collect();
         assert_eq!(side[0].1[2], 3);
+    }
+
+    /// A keyboard whose cable was pulled: every command fails.
+    struct Gone;
+
+    impl Wire for Gone {
+        fn set(&self, _: u8, _: usize, _: &[u8], _: u8) -> Result<(), hid::Error> {
+            Err(hid::Error::Other("gone".into()))
+        }
+
+        fn get(&self, _: u8, _: usize, _: usize, _: u8) -> Result<Vec<u8>, hid::Error> {
+            Err(hid::Error::Other("gone".into()))
+        }
+    }
+
+    #[test]
+    fn a_replug_is_noticed_while_nothing_is_changing() {
+        // Nothing to send means nothing fails, so a real board replugged here kept its keys dark
+        // until some other command hit the dead connection.
+        let mut sim = Sim::air75();
+        let now = sim.now();
+        assert!(sim.e.plan(now).packets.is_empty() && sim.e.flush_with(&Gone, now).is_ok(), "an idle flush can't tell");
+        assert!(link_alive(&sim.kb).is_ok());
+        assert!(link_alive(&Gone).is_err());
+        sim.e.drop_kb(hid::Error::Other("gone".into()));
+        plug(&mut sim.e, 0x1028, "1.0.23.6");
+        assert_eq!(signal(&sim.e.plan(now)).unwrap().len(), 84 * 4, "every key is sent again");
+    }
+
+    #[test]
+    fn key_colours_come_with_full_board_brightness() {
+        // Per-key colours are dimmed by the app, so the board's own brightness must be up: an effect
+        // at 40% or Fn+brightness-down on another keyboard would otherwise leave them dim or dark.
+        let mut e = engine();
+        plug(&mut e, 0x1028, "1.0.17.6");
+        assert!(lights(&e.plan(Instant::now())).contains(&(1, vec![100])));
+        base(&mut e, json!({ "name": "effect", "mode": 6, "level": 40 }));
+        assert!(!lights(&e.plan(Instant::now())).iter().any(|(o, _)| *o == 1), "an effect sends its own");
+    }
+
+    use crate::profile::{self, tests::Memory};
+
+    fn connect_to(e: &mut Engine, id: &str, kb: &Memory) {
+        let b = boards::by_id(id).unwrap();
+        e.use_profile(b);
+        if b.status == Status::Supported {
+            e.sync_settings(kb, b).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_second_keyboard_of_the_same_model_gets_the_first_ones_settings() {
+        let mut e = engine();
+        let (home, work) = (Memory::stock(), Memory::stock());
+        home.c.borrow_mut().keys[3] = 0x29;
+        connect_to(&mut e, "ansi", &home);
+        assert_eq!(home.sets.get(), 0, "the first keyboard ever is only read");
+        connect_to(&mut e, "ansi", &work);
+        assert_eq!(work.c.borrow().keys[3], 0x29);
+        assert_eq!(work.sets.get(), 1, "only what differs");
+        assert_eq!(std::fs::read_dir(e.path.parent().unwrap().join("backups")).unwrap().count(), 1, "backed up first");
+        // Still there after the app restarts.
+        let mut again = Engine::with_hid(e.path.clone(), false);
+        let third = Memory::stock();
+        connect_to(&mut again, "ansi", &third);
+        assert_eq!(third.c.borrow().keys[3], 0x29);
+    }
+
+    #[test]
+    fn each_model_keeps_its_own_lighting_and_starts_from_the_last_one() {
+        let mut e = engine();
+        connect_to(&mut e, "ansi", &Memory::stock());
+        let w = |id: &str| boards::by_id(id).unwrap().led("w").unwrap();
+        base(&mut e, json!({ "name": "solid", "color": [1, 2, 3] }));
+        e.handle(&json!({ "op": "layer", "name": "W", "leds": { w("ansi").to_string(): [9, 9, 9] } })).unwrap();
+        connect_to(&mut e, "air100-v3", &Memory::stock());
+        assert_eq!(e.base["color"], json!([1, 2, 3]), "a new model starts from the last keyboard's");
+        assert_eq!(e.layers[0].leds.keys().copied().collect::<Vec<_>>(), [w("air100-v3")], "on the same key");
+        e.handle(&json!({ "op": "base", "name": "rainbow" })).unwrap();
+        connect_to(&mut e, "ansi", &Memory::stock());
+        assert_eq!(e.base["name"], "solid", "the Air75's own again");
+        let mut again = Engine::with_hid(e.path.clone(), false);
+        connect_to(&mut again, "air100-v3", &Memory::stock());
+        assert_eq!(again.base["name"], "rainbow");
+    }
+
+    #[test]
+    fn settings_from_before_profiles_stay_with_the_last_keyboard() {
+        let e = engine();
+        std::fs::create_dir_all(e.path.parent().unwrap()).unwrap();
+        std::fs::write(&e.path, json!({ "base": { "name": "solid", "color": [150, 0, 255] }, "last_layout": "ansi" }).to_string()).unwrap();
+        let mut e = Engine::with_hid(e.path.clone(), false);
+        connect_to(&mut e, "ansi", &Memory::stock());
+        assert_eq!(e.base["color"], json!([150, 0, 255]));
+    }
+
+    #[test]
+    fn a_cable_lost_halfway_keeps_the_saved_settings_for_the_next_try() {
+        let mut e = engine();
+        let (home, work) = (Memory::stock(), Memory::stock());
+        home.c.borrow_mut().keys[3] = 0x29;
+        home.c.borrow_mut().keys[9] = 0x2A;
+        connect_to(&mut e, "ansi", &home);
+        work.fail_after.set(1);
+        assert!(e.sync_settings(&work, boards::ansi()).is_err());
+        work.fail_after.set(usize::MAX);
+        connect_to(&mut e, "ansi", &work);
+        assert_eq!(profile::read(&work).unwrap().keys, profile::read(&home).unwrap().keys);
+    }
+
+    #[test]
+    fn a_change_made_in_the_app_goes_to_the_next_keyboard() {
+        let mut e = engine();
+        connect_to(&mut e, "ansi", &Memory::stock());
+        plug(&mut e, 0x1028, "1.0.17.6");
+        e.remember(|s| s.set_key(1, 2, 0x29, 4));
+        e.remember(|s| s.sleep = vec![1, 10, 20, 4]);
+        let work = Memory::stock();
+        connect_to(&mut Engine::with_hid(e.path.clone(), false), "ansi", &work);
+        assert_eq!(work.c.borrow().keys[profile::WORDS + 2], 0x29);
+        assert_eq!(work.c.borrow().sleep, [1, 10, 20, 4]);
+    }
+
+    #[test]
+    fn nothing_is_written_if_the_backup_fails() {
+        let mut e = engine();
+        let (home, work) = (Memory::stock(), Memory::stock());
+        home.c.borrow_mut().keys[3] = 0x29;
+        connect_to(&mut e, "ansi", &home);
+        std::fs::write(e.path.parent().unwrap().join("backups"), "in the way").unwrap();
+        assert!(e.sync_settings(&work, boards::ansi()).is_err());
+        assert_eq!(work.sets.get(), 0);
     }
 
     use crate::mockboard::MockBoard;

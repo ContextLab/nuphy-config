@@ -117,6 +117,16 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
         )}
       </Row>
 
+      <Row icon="keyboard" title="Profile" aside={<span className="row-note">{plugged.title}</span>}>
+        <p className="row-help">
+          {state.connected && state.sync?.error
+            ? `Couldn’t load the saved keys and settings onto this keyboard (${state.sync.error}). nuphy-config tries again the next time it connects.`
+            : experimental
+              ? `Lighting is saved on this Mac for the ${plugged.title} and used on every one you plug in.`
+              : `Lighting, keys, macros, sleep and typing settings are saved on this Mac for the ${plugged.title}. Every one you plug in gets them by itself, after a backup of what was on it.${state.connected && state.sync?.changes ? ` This one needed ${state.sync.changes} ${state.sync.changes === 1 ? 'change' : 'changes'}.` : ''}`}
+        </p>
+      </Row>
+
       {experimental && <Experimental ctx={ctx} title={plugged.title} />}
 
       {layouts.length > 1 && (

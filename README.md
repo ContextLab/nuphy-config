@@ -13,6 +13,7 @@ These come from Keylight:
 - **Side lights.** Static, breathe, neon or off, in any colour.
 - **Colours.** Pick a swatch, use the macOS colour picker, or type hex (`#9600ff`) or RGB (`150, 0, 255`).
 - **Keymap.** Remap any key on any of the eight layers, four for Mac mode and four for Windows. The knob's left turn, right turn and press are keys too. The app backs up your whole keymap before the first change.
+- **Profiles.** Settings are saved on the Mac for each keyboard model. Plug in another keyboard of the same model and it gets the same lighting, keys, macros, sleep and typing settings by itself, after a backup of what was on it. A new model starts from the last keyboard's settings. The first keyboard you ever connect is only read: its own settings become the first profile.
 - **Macros.** Record a macro by typing it, or build it key by key, for each of the 32 slots in Mac and Windows mode.
 - **Advanced keys.** SOCD pairs, Tap Dance (a tap, a double tap and a hold on one key) and Toggle.
 - **Hyper highlighting and Karabiner setup.** Hold Right ⌘ and only the keys you've bound to Hyper shortcuts light up. One click adds three Karabiner-Elements rules.

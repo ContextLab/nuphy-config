@@ -9,6 +9,7 @@ mod engine;
 mod hid;
 mod karabiner;
 mod layout;
+mod profile;
 #[cfg(test)]
 mod mockboard;
 mod server;
