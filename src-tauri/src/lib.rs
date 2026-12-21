@@ -9,10 +9,12 @@ mod engine;
 mod hid;
 mod karabiner;
 mod layout;
+mod login;
 mod profile;
 #[cfg(test)]
 mod mockboard;
 mod server;
+mod update;
 
 use engine::{Engine, Shared};
 use serde_json::{json, Value};
@@ -22,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 pub fn home() -> PathBuf {
@@ -122,7 +124,7 @@ fn open_karabiner() -> Result<(), String> {
     Command::new("open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Opens our releases page in the browser. The only update path: nothing is downloaded by the app.
+/// Opens our releases page in the browser, for when updating in place fails.
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
     Command::new("open").arg("https://github.com/ContextLab/nuphy-config/releases/latest").spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -140,6 +142,7 @@ fn autostart(app: AppHandle, on: Option<bool>) -> Result<bool, String> {
 }
 
 fn show_main(app: &AppHandle) {
+    let _ = app.show(); // after a login start the whole app is hidden
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -163,6 +166,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::separator(app)?,
         ],
     )?;
+    menu.append(&item("update", "Check for Updates…")?)?;
     menu.append(&item("quit", "Quit nuphy-config")?)?;
     Ok(menu)
 }
@@ -180,6 +184,11 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             let msg = match event.id().as_ref() {
                 "open" => return show_main(app),
                 "quit" => return app.exit(0),
+                "update" => {
+                    show_main(app);
+                    let _ = app.emit("check-updates", ());
+                    return;
+                }
                 "theme:warm" => json!({ "op": "base", "name": "solid", "color": [255, 170, 110], "level": 100 }),
                 "theme:stripes" => json!({ "op": "base", "name": "stripes", "level": 100 }),
                 "theme:rainbow" => json!({ "op": "base", "name": "rainbow", "level": 100 }),
@@ -225,11 +234,23 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![login::HIDDEN])))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState { engine })
         .setup(move |app| {
             tray(app.handle())?;
-            // Open at login stays off until the user turns it on in Device.
+            // Open at login stays off until the user turns it on in Device. One turned on in an older
+            // version is brought up to date, so it stops opening the window.
+            let agent = home().join("Library/LaunchAgents").join(format!("{}.plist", app.package_info().name));
+            if login::outdated(&agent, &bin_path()) {
+                if let Err(e) = app.autolaunch().enable() {
+                    eprintln!("nuphy-config: couldn't update the login item: {e}");
+                }
+            }
+            // The window is created hidden (tauri.conf.json), so a login start never flashes it.
+            if !login::hidden(std::env::args()) {
+                show_main(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -239,12 +260,17 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![daemon, karabiner_rules, karabiner_set, karabiner_install, open_karabiner, autostart, open_releases])
+        .invoke_handler(tauri::generate_handler![daemon, karabiner_rules, karabiner_set, karabiner_install, open_karabiner, autostart, open_releases, update::update_check, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while building nuphy-config")
         .run(|app, event| {
-            if let RunEvent::Reopen { .. } = event {
-                show_main(app);
+            match event {
+                RunEvent::Reopen { .. } => show_main(app),
+                // macOS makes a starting app the active one: hand the focus straight back at login.
+                RunEvent::Ready if login::hidden(std::env::args()) => {
+                    let _ = app.hide();
+                }
+                _ => {}
             }
         });
 }

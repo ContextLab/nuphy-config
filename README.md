@@ -26,9 +26,9 @@ Other NuPhy IO boards (Air65 V3, Air100 V3, Kick75, Node75, Node100, Halo V2) ar
 
 | Upstream Keylight | nuphy-config |
 |-|-|
-| Checks the author's GitHub for updates once a day by itself, and installs builds signed with his key when you click Install | No updater. **Device → Updates → Check for updates** asks GitHub for this repo's latest release only when you click, and opens the release page. Nothing is downloaded by the app. |
+| Checks the author's GitHub for updates once a day by itself, and installs builds signed with his key when you click Install | Checks only when you click **Check for updates** (on the Device page or in the menu bar), and installs only when you then click **Update and restart**. Updates come from this repo's releases and must be signed with this project's key, or the app refuses them. |
 | Releases can be built on the author's laptop | Releases are built only by GitHub Actions from a tagged commit. |
-| Turns on open at login the first time it runs | Open at login is off until you turn it on. |
+| Turns on open at login the first time it runs | Open at login is off until you turn it on, and then starts in the menu bar without opening the window. |
 | The control socket takes commands from any process | The socket's folder is private to you (0700), the socket is 0600, and the app checks that every connection comes from your own user account. |
 | The keymap backend accepts the Boot, Reset and Debug key codes | The backend refuses them on keys and inside Tap Dance and Toggle entries, so no window, script or socket client can assign them. Macro bytes outside 0-255 are refused instead of silently cut down. On stock Fn layers that already have Reset or Debug, those keys are left as they are when you reset a layer. |
 | The `pnpm dev` server takes requests from any website | It refuses other origins and non-local host names. |
@@ -58,6 +58,8 @@ The app isn't signed with an Apple Developer ID, so macOS blocks the first launc
 xattr -dr com.apple.quarantine /Applications/nuphy-config.app
 ```
 
+Later versions install from inside the app: **Device → Updates → Check for updates**.
+
 If you have upstream Keylight installed, quit it first. The two apps shouldn't talk to the keyboard at the same time.
 
 nuphy-config keeps its settings in `~/Library/Application Support/nuphy-config`. It doesn't read Keylight's folder, so themes, shapes and Hyper keys set in Keylight have to be set again. What is stored on the keyboard itself (keymaps, macros and advanced keys) carries over.
@@ -74,6 +76,8 @@ pnpm app:build
 ```
 
 The app is written to `src-tauri/target/release/bundle/macos/nuphy-config.app`. `pnpm app` runs it with hot reload.
+
+Releases also need the update-signing key, in the `TAURI_SIGNING_PRIVATE_KEY` repository secret. The matching public key is in `src-tauri/tauri.conf.json`; a copy built with a different key can't be updated to these releases.
 
 ## Command line
 

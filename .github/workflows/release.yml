@@ -1,5 +1,6 @@
-# Builds a universal nuphy-config.app and puts it on a GitHub release. There are no updater files:
-# installed copies never download anything by themselves.
+# Builds a universal nuphy-config.app and puts it on a GitHub release, with the signed archive and
+# latest.json that installed copies read when someone clicks Check for updates.
+# Needs the TAURI_SIGNING_PRIVATE_KEY secret (its public half is in tauri.conf.json).
 #
 # A v* tag publishes the release.
 # Running it by hand (workflow_dispatch) builds into a draft release, which nobody sees and
@@ -58,6 +59,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check the update-signing key is there
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing, so installed copies couldn't update to this release"
+            exit 1
+          fi
+
       - run: pnpm test
 
       - run: cargo test
@@ -68,6 +78,8 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         with:
           tagName: ${{ env.TAG }}
           releaseName: nuphy-config __VERSION__
@@ -78,10 +90,10 @@ jobs:
 
             **First launch:** the app isn't signed with an Apple Developer ID or notarized. Unzip it, move it to Applications and open it once. Then go to System Settings → Privacy & Security and click Open Anyway.
 
-            **Updating:** download the new zip from this page and replace the app. nuphy-config never updates itself.
+            **Updating from 0.5.0 or later:** open nuphy-config and go to Device → Updates → Check for updates.
 
             A fork of [Keylight](https://github.com/AmoabaKelvin/keylight) by Kelvin Amoaba. Unofficial; not affiliated with NuPhy.
-          args: --target universal-apple-darwin --bundles app
+          args: --target universal-apple-darwin --bundles app --config src-tauri/tauri.release.conf.json
 
       - name: Zip the app and add it to the release
         run: |

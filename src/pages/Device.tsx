@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Ctx } from '../App'
 import { Keyboard } from '../components/Keyboard'
 import { Page } from '../components/Page'
 import { Row, Slider, Toggle } from '../components/controls'
-import { autostart, daemon, isNative, openReleases, pendingBoard, type Sleep } from '../lib/api'
-import { isNewer, latestRelease, type Release } from '../lib/release'
+import { autostart, daemon, isNative, openReleases, pendingBoard, updateCheck, updateInstall, type Sleep } from '../lib/api'
 import { getVersion } from '@tauri-apps/api/app'
 import { Segmented } from '../components/controls'
 
@@ -14,7 +13,7 @@ import { BOARDS, isLayout, variants, type LayoutId } from '../lib/layout'
 import { useLayout } from '../lib/useLayout'
 import { KEYBOARD_STYLES, setKeyboardStyle, useKeyboardStyle } from '../lib/keyboardStyle'
 
-export function DevicePage({ ctx }: { ctx: Ctx }) {
+export function DevicePage({ ctx, updateRequest = 0 }: { ctx: Ctx; updateRequest?: number }) {
   const { state, send } = ctx
   const [login, setLogin] = useState<boolean | null>(null)
   const [func, setFunc] = useState<Func | null>(null)
@@ -203,11 +202,11 @@ export function DevicePage({ ctx }: { ctx: Ctx }) {
         aside={login !== null && <Toggle on={login} onChange={(on) => autostart(on).then(setLogin)} label="Open at login" />}
       >
         <p className="row-help">
-          nuphy-config lives in the menu bar and keeps the lights and Hyper working with its window closed. It has made {state.writes} {state.writes === 1 ? 'change' : 'changes'} on the keyboard since it started, writing only the keys that change.
+          nuphy-config starts in the menu bar, without opening its window, and keeps the lights and Hyper working with its window closed. It has made {state.writes} {state.writes === 1 ? 'change' : 'changes'} on the keyboard since it started, writing only the keys that change.
         </p>
       </Row>
 
-      <Updates />
+      <Updates request={updateRequest} />
 
       <Row icon="terminal" title="From the command line">
         <p className="row-help">
@@ -279,49 +278,75 @@ function CopyDiagnostics() {
   )
 }
 
-/** The app's version, and an opt-in check against our GitHub releases. Nothing runs until the button is clicked. */
-function Updates() {
+type UpdateState =
+  | { step: 'idle' | 'checking' | 'latest' }
+  | { step: 'found' | 'installing'; version: string }
+  | { step: 'failed'; error: string; version?: string }
+
+/** The app's version, and an update in place. Nothing is asked of GitHub until a button (or the menu bar item) is clicked. */
+function Updates({ request }: { request: number }) {
   const [version, setVersion] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [found, setFound] = useState<Release | null>(null)
+  const [state, setState] = useState<UpdateState>({ step: 'idle' })
+  const row = useRef<HTMLParagraphElement>(null)
+
+  const check = () => {
+    setState({ step: 'checking' })
+    updateCheck().then(
+      (found) => setState(found ? { step: 'found', version: found.version } : { step: 'latest' }),
+      (e) => setState({ step: 'failed', error: String(e) }),
+    )
+  }
+  const install = (next: string) => {
+    setState({ step: 'installing', version: next })
+    updateInstall(next).catch((e) => setState({ step: 'failed', error: String(e), version: next }))
+  }
+
   useEffect(() => {
     if (!isNative) return
     getVersion().then(setVersion).catch(() => {})
   }, [])
+  // "Check for Updates…" in the menu bar.
+  useEffect(() => {
+    if (!version || !request) return
+    row.current?.scrollIntoView({ block: 'center' })
+    check()
+  }, [version, request])
   if (!version) return null
 
-  const check = () => {
-    setBusy(true)
-    latestRelease()
-      .then(setFound)
-      .finally(() => setBusy(false))
-  }
-  const newer = found && 'tag' in found && isNewer(found.tag, version) ? found.tag : null
-  const text = newer
-    ? `nuphy-config ${newer} is out. You have ${version}. Download it from the releases page.`
-    : found && 'error' in found
-      ? `Couldn't check for updates (${found.error}). Try again in a bit.`
-      : found
-        ? `${version} is the latest version.`
-        : `You have ${version}. nuphy-config only checks for a new version when you ask.`
+  const text = {
+    idle: `You have ${version}. nuphy-config only checks for a new version when you ask.`,
+    checking: `You have ${version}. Checking…`,
+    latest: `${version} is the latest version.`,
+    found: `nuphy-config ${'version' in state ? state.version : ''} is out. You have ${version}. Updating takes a moment and restarts the app. Your settings stay.`,
+    installing: `Installing ${'version' in state ? state.version : ''}. nuphy-config restarts by itself when it’s done.`,
+    failed: state.step === 'failed' ? `Couldn’t ${state.version ? `install ${state.version}` : 'check for updates'}: ${state.error}.` : '',
+  }[state.step]
+  const busy = state.step === 'checking' || state.step === 'installing'
 
   return (
     <Row
       icon="update"
       title="Updates"
       aside={
-        newer ? (
-          <button className="button small primary" onClick={() => void openReleases()}>
-            Download page
-          </button>
-        ) : (
-          <button className="button small" disabled={busy} onClick={check}>
-            {busy ? 'Checking…' : 'Check for updates'}
-          </button>
-        )
+        <span className="update-buttons">
+          {state.step === 'failed' && (
+            <button className="button small" onClick={() => void openReleases()}>
+              Releases page
+            </button>
+          )}
+          {state.step === 'found' ? (
+            <button className="button small primary" onClick={() => install(state.version)}>
+              Update and restart
+            </button>
+          ) : (
+            <button className="button small" disabled={busy} onClick={check}>
+              {state.step === 'installing' ? 'Installing…' : busy ? 'Checking…' : 'Check for updates'}
+            </button>
+          )}
+        </span>
       }
     >
-      <p className="row-help">{text}</p>
+      <p className="row-help" ref={row}>{text}</p>
     </Row>
   )
 }

@@ -165,6 +165,16 @@ export function backupOnce(): Promise<string> {
 }
 
 /** Opens our GitHub releases page in the browser (see src/lib/release.ts for the check). */
+/** The newer version on GitHub, or null if this one is the latest. */
+export function updateCheck(): Promise<{ version: string } | null> {
+  return invoke('update_check')
+}
+
+/** Downloads and installs `version`, then restarts the app: it only returns if that failed. */
+export function updateInstall(version: string): Promise<void> {
+  return invoke('update_install', { version })
+}
+
 export function openReleases(): Promise<void> {
   return invoke('open_releases')
 }

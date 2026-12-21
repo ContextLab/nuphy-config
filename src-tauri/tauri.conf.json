@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "nuphy-config",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "identifier": "org.contextlab.nuphy-config",
   "build": {
     "frontendDist": "../dist",
@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "visible": false,
         "title": "nuphy-config",
         "width": 1180,
         "height": 800,
@@ -36,7 +37,15 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com ipc: http://ipc.localhost ws://localhost:4322"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:4322"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZFMURDMzNBM0YwMjNDNTgKUldSWVBBSS9Pc01kYmlLZjJMeWluSndEQUpUSytyYTJJaW5Gc2l6RU1maUc3bVhQMjhCQ0kwYysK",
+      "endpoints": [
+        "https://github.com/ContextLab/nuphy-config/releases/latest/download/latest.json"
+      ]
     }
   },
   "bundle": {

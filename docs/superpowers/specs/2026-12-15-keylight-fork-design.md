@@ -119,3 +119,9 @@ then dropped off USB after 35 s and 7 s, with all lights going off until a key w
 Plugged directly into the Mac, it stayed up. The user's Air75 V1 worked on the same dock
 port with the same cable. So the connection screen also has to handle a board that keeps
 dropping: count reconnects, and after a couple suggest a port that can supply more power.
+
+## Changed 2026-12-21: updates in place
+
+The user asked for an update check plus "update in place", which replaces the decision above to have no
+updater. It's back with our own signing key and only ever acts on a click: `src-tauri/src/update.rs`,
+`plugins.updater` in tauri.conf.json, and `TAURI_SIGNING_PRIVATE_KEY` in the release workflow.

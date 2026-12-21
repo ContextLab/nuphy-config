@@ -1,8 +1,9 @@
 import { motion } from 'motion/react'
+import { listen } from '@tauri-apps/api/event'
 import { useEffect, useState } from 'react'
 import { Keyboard } from './components/Keyboard'
 import { Page } from './components/Page'
-import { pendingBoard, type DaemonState } from './lib/api'
+import { isNative, pendingBoard, type DaemonState } from './lib/api'
 import { css } from './lib/color'
 import { useDaemon } from './lib/useDaemon'
 import { boardFor, LayoutContext } from './lib/useLayout'
@@ -46,9 +47,21 @@ export default function App() {
   /** An advanced key on its way from the Keymap page to its editor. */
   const [advanced, setAdvanced] = useState<AdvancedFocus | null>(null)
 
+  /** Counts "Check for Updates…" clicks in the menu bar. */
+  const [updateRequest, setUpdateRequest] = useState(0)
+  useEffect(() => {
+    if (!isNative) return
+    const stop = listen('check-updates', () => {
+      setPage('device')
+      setUpdateRequest((n) => n + 1)
+    })
+    return () => void stop.then((f) => f())
+  }, [])
+
   useEffect(() => {
     localStorage.setItem('page', page)
     if (page !== 'keymap') setAssign(null)
+    if (page !== 'device') setUpdateRequest(0) // so coming back doesn't check again
   }, [page])
 
   useEffect(() => {
@@ -135,7 +148,7 @@ export default function App() {
               ) : page === 'keys' ? (
                 <KeysPage ctx={ctx} />
               ) : (
-                <DevicePage ctx={ctx} />
+                <DevicePage ctx={ctx} updateRequest={updateRequest} />
               )}
             </LayoutContext>
           )}

@@ -796,6 +796,11 @@ p {
   color: var(--faint);
 }
 
+.update-buttons {
+  display: flex;
+  gap: 8px;
+}
+
 .row-text {
   color: var(--text);
 }
