@@ -1,6 +1,6 @@
 [package]
 name = "nuphy-config"
-version = "0.5.0"
+version = "0.5.1"
 description = "Lights, shapes and keys for the NuPhy Air75 V3"
 edition = "2024"
 
